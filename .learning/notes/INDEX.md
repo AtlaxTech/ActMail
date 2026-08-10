@@ -9,7 +9,8 @@ New module files follow [TEMPLATE.md](TEMPLATE.md). Do not overwrite earlier att
 | Module | Note | Challenge status | Mastery | Next review |
 |---|---|---|---|---|
 | 0. Contract & Map | [module-00-contract-map.md](module-00-contract-map.md) | REISSUE_REQUIRED | NOT_ASSESSED | — |
-| 1–8 | Created when each module starts | NOT_STARTED | NOT_ASSESSED | — |
+| 1. Domain & Fixtures | [module-01-domain-fixtures.md](module-01-domain-fixtures.md) | DEFERRED_FOR_EXPLANATION | LEARNING | — |
+| 2–8 | Created when each module starts | NOT_STARTED | NOT_ASSESSED | — |
 
 ## Review Queue
 

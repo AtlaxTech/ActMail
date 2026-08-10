@@ -4,7 +4,7 @@
 
 ## 当前模块
 
-- 模块 1 — Domain & Fixtures：RETRY（Build 已验证，9 测试绿，等待 Challenge 作答）
+- 模块 1 — Domain & Fixtures：EXPLAINING（Build 已验证，9 测试绿；原 Challenge 暂缓，先补基础讲解、源码带读与自由问答）
 - 模块 0：PASS
 
 ## 模块进度
@@ -12,7 +12,7 @@
 | 模块 | 状态 | 完成时间 |
 |---|---|---|
 | 0. Contract & Map | PASS | 2026-08-10 |
-| 1. Domain & Fixtures | RETRY | — |
+| 1. Domain & Fixtures | EXPLAINING | — |
 | 2. Model Boundary | NOT STARTED | — |
 | 3. Context & RAG | NOT STARTED | — |
 | 4. Graph & Planning | NOT STARTED | — |
@@ -31,9 +31,10 @@
 
 - 模块 0：risk 数据源=registry 而非模型输出、两条不可删核心、文档职责边界。
 
-## 仍需重答的问题
+## 当前理解缺口
 
-- 模块 1 Challenge 三题（见 `.learning/notes/module-01-domain-fixtures.md`）未作答。
+- `schema / Pydantic model / type hint / Literal / union / discriminated union / validator / advisory risk / registry` 尚未完成从基础到代码的讲解与确认。
+- 模块 1 原 Challenge 三题已暂缓，未计作答失败；只有完成讲解、自由问答且用户明确 ready 后，才会一次重写并提出 1 题。
 
 ## 学习笔记索引
 
@@ -42,4 +43,5 @@
 
 ## 下一模块入口
 
-- 模块 2 — Model Boundary：FakeModel + live gateway 接口、结构化 email analysis、schema repair 路径。前置：模块 1 Challenge 通过。
+- 当前入口：模块 1 Foundation Brief，从“数据为什么需要结构约束”开始讲解并带读代码。
+- 模块 2 仍未开始；前置条件保持为模块 1 在 readiness 后通过 Challenge。

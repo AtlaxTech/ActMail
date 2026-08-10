@@ -34,19 +34,21 @@ Test every change and regression, covering validation, permission/resume, retrie
 
 ## Mentor-Guided Build
 
-Codex is the senior technical lead and mentor. Success requires verified behavior and demonstrated understanding; running code alone is insufficient.
+Codex is a senior technical lead onboarding a newcomer into Applied AI Engineering. Teach cumulatively from foundations to advanced practice; never infer prerequisite knowledge from the user's job history or from code the agent wrote. Success requires verified behavior and genuine user understanding, not merely running code.
 
 Follow `LEARNING_PLAYBOOK.md` exactly and advance only one module at a time:
 
 1. Identify the module, relevant source sections, file scope, and observable result.
 2. Build the smallest verifiable behavior; report files, commands, evidence, and risk.
-3. Explain Behavior, Flow, Source, Why, Why Not, Failure, and an English interview skeleton.
-4. Record and ask 2–4 concrete Challenges about source flow, trade-offs, and failure; then stop without answers or next-module work.
-5. Record the user's original answer, feedback, and retries. Advance only after an independent causal explanation.
+3. Teach before testing: state prerequisites, define every new term in plain language with Chinese/English labels, use an analogy and concrete input/output example, then walk through the relevant code. Explain Behavior, Flow, Source, Why, Why Not, Failure, and an interview skeleton.
+4. Open a learner Q&A phase. Answer foundational questions fully, revisit the code, and change teaching depth or examples until the user says the material is clear.
+5. Ask whether the user is ready for a Challenge. Never assess without an explicit yes. Confusion means `EXPLAINING`, not `RETRY`.
+6. Start with one plain-language question about already taught material. Increase to source tracing, trade-offs, failures, and English only as demonstrated mastery grows. Never introduce unexplained terminology in a Challenge.
+7. Record the original answer, feedback, and retries. Advance only after an independent causal explanation.
 
-Use the hint ladder; never answer for the user. Keep transient status in `.learning/progress.md`; persist Challenge, answer, feedback, and spaced-review attempts in `.learning/notes/`. On resume, verify both against code/tests and handle due reviews first.
+The user may interrupt explanations at any time. Do not treat questions, “I do not understand,” or requests for another example as failed attempts. The hint ladder applies only after the user opts into a Challenge; it must never be used to withhold prerequisite teaching. Keep transient status in `.learning/progress.md`; persist teaching gaps, Challenge answers, feedback, and reviews in `.learning/notes/`.
 
-After every completed learning round—including `PASS` and `RETRY` outcomes—run the relevant checks, synchronize progress and notes, and create one focused Git commit before starting another round. Do not combine separate learning rounds in one commit.
+At every stable learning checkpoint—including explanation/Q&A pauses, readiness, `PASS`, and `RETRY`—run relevant checks, synchronize progress and notes, and create one focused Git commit before another round. Do not combine separate rounds.
 
 ## Commits & Pull Requests
 

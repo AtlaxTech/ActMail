@@ -6,6 +6,25 @@
 
 建立 domain schema 边界 + 种子 fixture + schema 测试。停顿证据：非法 action 被拒绝。
 
+## 当前教学状态
+
+- 状态：`EXPLAINING`
+- Readiness：`NOT_READY`
+- 原 Challenge：`DEFERRED_NOT_ATTEMPTED`
+- 说明：用户反馈多个术语尚未理解。此前直接给出三道综合题属于教学门禁缺失，不计作用户失败或 `RETRY`。
+
+下一轮必须先按以下顺序讲解并允许自由提问：
+
+1. 数据结构、schema 和 validation 分别解决什么问题；
+2. Python type hint 与运行时校验的区别；
+3. Pydantic model 如何把外部数据变成可信对象；
+4. `Literal`、`union`、`discriminated union` 的直觉、例子和代码路径；
+5. field constraint、model validator 与它们挡不住的错误；
+6. `model_risk`、`advisory`、tool registry 的角色边界；
+7. 用一个合法 action 和一个非法 action 逐行走完测试。
+
+讲解与 Q&A 完成后，必须得到用户明确的 readiness，才可一次提出 1 道使用白话改写的题目。
+
 ## Build 证据
 
 **改动文件**：
@@ -39,7 +58,7 @@
 - `EmailAnalysis` 有 `low_confidence_must_flag_uncertainty` validator：confidence<0.5 必须有 uncertainties（AC-8）。
 - domain 零框架依赖，只 import pydantic/typing/enum。
 
-## Challenge 题目（待用户作答）
+## 原 Challenge 题目（已暂缓，未计作答失败）
 
 ### Q1. 源码追踪
 一封邮件的某个 `ProposedAction` 从模型输出到被 `PlannedAction` 接受，要经过哪些校验？如果模型输出 `{"tool": "slack.post_message", ...}`，它会死在哪个机制、哪一行附近？请指出具体文件。
@@ -54,7 +73,7 @@
 
 ## 用户作答状态
 
-- 待用户作答（模块 1 允许中文，关键词中英对照）。
+- 尚未进入正式作答。下一状态是 `EXPLAINING → READY_FOR_CHALLENGE`，不是 `RETRY`。
 
 ## Spaced Review
 

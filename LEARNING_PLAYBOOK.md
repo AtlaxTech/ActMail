@@ -14,7 +14,7 @@
 
 ## 2. 教学目标
 
-一天结束时，用户不仅能运行 Demo，还必须能够：
+完整 guided build 结束时，用户不仅能运行 Demo，还必须能够：
 
 - 用英语在 3 分钟内讲清产品问题、架构、主要数据流和授权边界；
 - 打开任一核心文件，说明它的职责、输入、输出、失败方式和替代设计；
@@ -22,6 +22,8 @@
 - 画出一次 run 从邮件输入到 checkpoint、批准、恢复和验证的状态变化；
 - 对低置信度、schema 错误、工具超时、重复批准和部分成功给出处理方案；
 - 用评估结果而不是“感觉不错”证明系统行为。
+
+ActMail 同时是一条从基础到进阶的 Applied AI Engineering onboarding 路径。上述目标是课程终点，不是默认前置知识。Codex 必须先建立 Python 类型与数据契约、测试、模型边界等基础，再逐步进入 RAG、工作流、工具调用、授权、可靠性、评估和可观测性；不得拿最终答辩标准直接要求初学阶段的用户。
 
 ### 2.1 基于个人经历的教学侧重
 
@@ -43,6 +45,9 @@ Codex 应利用但不得替用户假定已经掌握的经验：
 - 修改前指出本模块对应的 PRD 条目和 TECH_DESIGN 章节；
 - 运行相关检查并展示可复现证据；
 - 用用户当前背景可理解的方式解释关键源码和工程取舍；
+- 在使用新术语前先用白话定义、中英对照、类比和具体例子完成教学；
+- 开放自由问答并根据用户反馈调整粒度，不把追问视为能力不足；
+- 只有用户明确表示准备好后才开始考察；
 - 提出要求用户推理的问题，等待用户真实作答；
 - 对答案做准确性、完整性和表达三层纠正；
 - 只有通过模块停顿点后才进入下一模块；
@@ -52,7 +57,8 @@ Codex 应利用但不得替用户假定已经掌握的经验：
 
 - 在每个停顿点亲自运行或查看至少一个关键行为；
 - 用自己的话解释代码，而不是复述 Codex 原文；
-- 先回答挑战题，再请求标准答案；
+- 在讲解和自由问答阶段持续追问，直到自己确认理解；
+- 明确表示准备好后，再用自己的话尝试 Challenge；
 - 明确指出不理解的函数、状态、术语或取舍；
 - 对最终 Demo 完成产品演示、源码走读和英语答辩。
 
@@ -61,7 +67,8 @@ Codex 应利用但不得替用户假定已经掌握的经验：
 每个模块严格执行以下状态机：
 
 ```text
-Build → Explain → Challenge → User Answer → Record & Correct → Review Queue → Next Module
+Build → Foundation Brief → Explain & Walkthrough → Learner Q&A → Readiness Gate
+      → Challenge → User Answer → Record & Correct → Review Queue → Next Module
 ```
 
 ### 4.1 Build
@@ -80,26 +87,38 @@ Build 结束条件：代码或文档已产生一个用户可以看到或测试�
 
 Codex 必须按以下顺序讲解：
 
-1. **Behavior**：现在系统新增了什么可观察行为；
-2. **Flow**：输入如何经过函数、状态和 adapter 变成输出；
-3. **Source**：指向 2-4 个最关键的文件、类或函数；
-4. **Why**：为什么采用该方案；
-5. **Why Not**：至少一个真实替代方案及未选择原因；
-6. **Failure**：最可能失败在哪里，当前如何检测和恢复；
-7. **Interview phrasing**：给出 2-4 个英文关键词或句式骨架，但不替用户完成整段答案。
+1. **Foundation**：说明本模块解决什么问题、依赖哪些前置概念；若前置概念未确认，先补课；
+2. **Vocabulary**：首次出现的术语逐一给出白话解释、英文原词和在本项目中的含义；
+3. **Analogy & Example**：用一个生活类比和一个具体输入/输出例子建立直觉；
+4. **Behavior**：展示系统新增的可观察行为；
+5. **Flow**：逐步追踪输入如何经过数据结构、函数和 adapter 变成输出；
+6. **Source**：带用户打开 2-4 个关键文件或函数，解释关键行，而不是只给路径；
+7. **Why / Why Not**：解释当前选择、一个真实替代方案及取舍；
+8. **Failure**：说明最可能的失败、检测和恢复方式；
+9. **Recap**：给出术语表、因果链摘要和英文关键词骨架。
 
-Explain 不得变成长篇框架教程；只解释用户刚刚能够在代码中定位到的内容。
+讲解深度由用户反馈决定。用户表示不理解时，Codex 必须换一种类比、缩小代码范围或补充例子，不能用更多未解释术语继续堆叠。
 
-### 4.3 Challenge
+### 4.3 Learner Q&A & Readiness Gate
 
-每个模块提出 2-4 题，必须覆盖：
+Explain 后进入不计分的自由问答阶段：
+
+1. Codex 主动询问哪些术语、代码行或因果关系仍不清楚；
+2. 用户可以无限次追问、要求重讲、举例或从更基础处开始；
+3. Codex 完整回答这些教学问题，不得以“Challenge 不能给答案”为由保留基础知识；
+4. 只有用户明确表示“理解了，准备好接受 Challenge”后，状态才从 `EXPLAINING` 变为 `READY_FOR_CHALLENGE`；
+5. 未明确 ready 时不得出题。用户的困惑不是失败，不记为 `RETRY`。
+
+### 4.4 Challenge
+
+Challenge 只能考察已经讲解并带读过的内容。初始阶段每次只问 1 题；用户适应后最多 2 题。跨多轮逐步覆盖：
 
 - 一题源码追踪：从入口追到结果；
 - 一题技术选型：Why / Why Not；
 - 一题失败或边界条件；
 - 从模块 3 起至少一题要求用英语回答。
 
-问题必须具体到当前实现。例如：
+问题必须使用白话，无法避免的术语要在题目中附一句定义；不得把多个新概念塞进同一题。难度按“带提示复述 → 代码追踪 → 取舍 → 失败分析”递增。例如：
 
 - “`payload_hash` 在哪里生成，为什么批准后参数改变必须使旧批准失效？”
 - “Why did we choose a graph checkpoint instead of keeping approval state only in the browser?”
@@ -108,7 +127,7 @@ Explain 不得变成长篇框架教程；只解释用户刚刚能够在代码中
 
 Codex 在发出 Challenge 的同一轮，必须先把题目、模块、日期和目标源码/证据写入 `.learning/notes/module-<nn>-<slug>.md`，状态标为 `AWAITING_ANSWER`，然后停止。不得只写“见会话”。
 
-### 4.4 User Answer
+### 4.5 User Answer
 
 Codex 在提出 Challenge 后必须停止，不得在同一条消息中给出答案或进入下一模块。
 
@@ -123,7 +142,7 @@ Codex 在提出 Challenge 后必须停止，不得在同一条消息中给出答
 
 收到回答后，Codex 必须先将用户可见的原始回答原样写入对应题目，再开始纠正。允许去除密钥或真实 PII，但不得润色后冒充用户原话；缺失的历史回答标记 `NOT_RECORDED`，不得猜测。
 
-### 4.5 Correct
+### 4.6 Correct
 
 Codex 使用以下格式纠正：
 
@@ -135,9 +154,11 @@ Codex 使用以下格式纠正：
 
 只有当用户能独立表达核心因果关系时才通过。语法不完美不阻塞；概念错误、把模型建议当执行事实、忽略批准或幂等边界必须阻塞。
 
+如果错误来自未讲解术语、跳步或不合适的题目难度，责任在教学设计：题目状态标为 `DEFERRED`，模块回到 `EXPLAINING`，不记录用户失败或 `RETRY`。`RETRY` 只用于用户在明确 ready 后真实作答、且核心因果关系仍需修正的情况。
+
 在向用户发出反馈的同一轮，Codex 把 `Correct / Missing / Incorrect / Stronger answer / Retry`、本轮证据和题目状态追加到同一记录。`Stronger answer` 保存结构与关键词，不覆盖用户原始回答。重答继续追加 attempt，不重写历史。
 
-### 4.6 Record & Review
+### 4.7 Record & Review
 
 每道已作答题都进入主动回忆队列，默认复习间隔为首次通过后的 `+1d / +3d / +7d / +14d`：
 
@@ -148,7 +169,7 @@ Codex 使用以下格式纠正：
 
 复习记录只保存结构化学习内容，不复制整段会话。尚未到期的未来复习不阻塞当天开发；已经到期且属于下一模块前置知识的题目必须先复习。
 
-### 4.7 Next Module
+### 4.8 Next Module
 
 进入下一模块前，Codex 输出一行模块结论：
 
@@ -158,7 +179,7 @@ Module N: PASS — evidence: <test/demo>, user explained: <concept>, remaining g
 
 如果未通过，状态为 `RETRY`，继续当前模块，不扩写后续代码。
 
-每次 `User Answer → Record & Correct` 都构成一轮学习，无论结果是 `PASS` 还是 `RETRY`。在开始下一轮 Build、重答或下一模块前，Codex 必须运行相关检查，同步 `.learning/progress.md` 与 notes，并创建一个只包含本轮实现、测试和学习记录的 Git commit；不得把多轮学习合并成一个提交。
+每次教学在稳定停顿点结束都构成一轮学习，包括 Explain/Q&A 暂停、readiness 确认以及 `PASS / RETRY`。在开始下一轮 Build、讲解、重答或下一模块前，Codex 必须运行相关检查，同步 `.learning/progress.md` 与 notes，并创建一个只包含本轮实现、测试和学习记录的 Git commit；不得把多轮学习合并成一个提交。
 
 ## 5. 停顿规则
 
@@ -167,6 +188,7 @@ Module N: PASS — evidence: <test/demo>, user explained: <concept>, remaining g
 Codex 必须在以下时刻停止并等待用户：
 
 - 当前模块最小行为已验证后；
+- 完成讲解后进入 Learner Q&A，等待用户提问或确认 readiness；
 - Challenge 题目已写入 notes 并提出后；
 - 用户答案存在会影响后续架构理解的错误时；
 - 需要用户在两个会改变技术设计的方案间做产品级选择时；
@@ -189,6 +211,8 @@ Codex 必须在以下时刻停止并等待用户：
 
 Codex 不得：
 
+- 在未讲清前置概念和术语时直接出 Challenge；
+- 把用户提问、要求重讲或“我不理解”标为 `RETRY`；
 - 在 Challenge 同一轮附带标准答案；
 - 用户尚未尝试时直接写出完整英文面试回答；
 - 把用户回答改写成完美答案后直接判定通过；
@@ -199,7 +223,7 @@ Codex 不得：
 
 ### 6.1 提示阶梯
 
-用户卡住时按顺序提供帮助，每次只上升一级：
+提示阶梯只在用户明确 ready、已经进入 Challenge 并至少尝试后使用。Challenge 之前的教学与自由问答必须充分解释，不受提示阶梯限制。用户在 Challenge 中卡住时按顺序提供帮助，每次只上升一级：
 
 1. 指出相关文件或函数，不解释答案；
 2. 指出输入与输出字段；
@@ -211,7 +235,7 @@ Codex 不得：
 
 ### 7.1 源码解释四问
 
-用户对每个核心组件都要回答：
+Codex 必须先用以下四问完整示范一次源码讲解，再要求用户对核心组件回答：
 
 1. 它接受什么输入并承诺什么输出？
 2. 谁调用它，它又调用谁？
@@ -240,7 +264,7 @@ Codex 必须追问至少一个反事实：“如果规模/并发/合规要求改
 
 ## 8. 模块计划与停顿点
 
-总预算 8 小时。时间是上限，不是要求跨过理解门槛的理由。
+下表的 8 小时是工程实现预算，不是教学时长上限。onboarding 可以跨多个会话或多天；不得为了满足时间盒压缩基础讲解、跳过 Q&A 或催促用户进入 Challenge。
 
 | 模块 | 预算 | Build 交付 | 停顿证据 | 用户必须解释 |
 |---|---:|---|---|---|
@@ -323,7 +347,7 @@ Codex 对每题按 `Technical correctness / Evidence / Trade-off / English clari
 
 Codex 在 guided build 期间维护 `<repo-root>/.learning/progress.md`，只记录：
 
-- 当前模块与 `PASS / RETRY / NOT STARTED`；
+- 当前模块与 `NOT_STARTED / BUILDING / EXPLAINING / READY_FOR_CHALLENGE / AWAITING_ANSWER / RETRY / PASS`；
 - 本次实际验证命令与结果摘要；
 - 用户已经能解释的概念；
 - 仍需重答的问题；
@@ -365,6 +389,7 @@ Codex 在每次用户回答和反馈后自动更新笔记，无需再次请求�
 
 - Before implementing or explaining ActMail, read `PRD.md`, `TECH_DESIGN.md`, and `LEARNING_PLAYBOOK.md` from the repository root.
 - For guided learning sessions, follow `LEARNING_PLAYBOOK.md` exactly: implement one module, stop at its Challenge, wait for the user's answer, correct it, and only then continue.
+- Teach prerequisites and terminology, complete learner Q&A, and obtain explicit readiness before issuing any Challenge.
 - Never write teaching prompts, answers, or progress into `PRD.md` or `TECH_DESIGN.md`.
 - Keep transient learning state only in `.learning/progress.md`.
 - Persist Challenge questions, user answers, mentor feedback, and review attempts under `.learning/notes/`.
@@ -390,4 +415,4 @@ Codex 在每次用户回答和反馈后自动更新笔记，无需再次请求�
 - 用户能明确说出至少三项 Demo 限制和对应生产演进；
 - Codex 给出最终证据摘要，而不是继续增加功能。
 
-若一天时间用尽但门槛未通过，Codex 应保留当前模块为 `RETRY`，列出最小补课路径；不得用“基本完成”替代真实验收。
+若工程时间盒用尽但门槛未通过，Codex 应保留真实教学状态：尚未完成讲解为 `EXPLAINING`，已 ready 且作答需修正才是 `RETRY`。列出最小补课路径，不得用“基本完成”替代真实验收。

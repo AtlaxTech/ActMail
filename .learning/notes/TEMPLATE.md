@@ -1,0 +1,46 @@
+# Module NN — Title
+
+## Status
+
+- Module: `NOT_STARTED | RETRY | PASS`
+- Mastery: `NOT_ASSESSED | LEARNING | STABLE | REVIEW_DUE`
+- Next review: `YYYY-MM-DD` or `—`
+
+## MNN-Q1
+
+- Asked at: `YYYY-MM-DD HH:mm TZ`
+- Status: `AWAITING_ANSWER | RETRY | PASS`
+- Target source/evidence: `<file, symbol, command, or behavior>`
+
+### Challenge
+
+<Question shown to the user. Do not include the answer here.>
+
+### User Answer — Attempt 1
+
+> <Preserve the user's visible answer. Redact secrets or real PII; do not silently polish it.>
+
+### Mentor Feedback — Attempt 1
+
+- Correct:
+- Missing:
+- Incorrect:
+- Stronger answer:
+- Retry:
+- Evidence checked:
+
+### Review
+
+- Recall prompt: `<short question without the answer>`
+- Passed at: `YYYY-MM-DD HH:mm TZ`
+- Review count: `0`
+- Next review at: `YYYY-MM-DD`
+
+#### Review Attempt 1
+
+- Reviewed at:
+- User answer:
+- Feedback:
+- Evidence checked:
+- Result: `STABLE | RETRY`
+- Next review at:

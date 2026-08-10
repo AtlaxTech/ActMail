@@ -1,0 +1,40 @@
+{
+  "emails": [
+    {
+      "id": "email-alpha-review",
+      "sender": "dana.rivera@northwind.example",
+      "recipients": ["you@actmail.example"],
+      "subject": "Project Alpha — review meeting next week",
+      "body": "Hi, could we schedule a 30-minute review for Project Alpha sometime next Tuesday or Wednesday afternoon? I would like Dana, Sam, and the QA lead to attend. We need to walk through the integration test results before the milestone on Friday. Let me know what slots work. Thanks, Dana",
+      "received_at": "2026-08-10T09:14:00Z",
+      "initial_priority_hint": "high"
+    },
+    {
+      "id": "email-hr-policy",
+      "sender": "hr@northwind.example",
+      "subject": "Updated remote work policy (effective September)",
+      "recipients": ["you@actmail.example"],
+      "body": "Hello team, please review the updated remote work policy. Key points: core hours remain 10:00-16:00 local time; documentation day moves to Wednesday; monthly in-office expectation is two days. No action is required from you at this time. Full policy is attached to the intranet post. — People Ops",
+      "received_at": "2026-08-10T08:02:00Z",
+      "initial_priority_hint": "normal"
+    },
+    {
+      "id": "email-contract-review",
+      "sender": "legal@northwind.example",
+      "recipients": ["you@actmail.example"],
+      "subject": "URGENT: contract review — vendor MSA missing liability cap",
+      "body": "We need a contract review for the Acme vendor MSA before signing. The draft does not state a liability cap and the indemnification clause looks unusual. I cannot find the standard cap figure or the escalation contact. Please advise how to proceed — signature deadline is Thursday. — Priya, Legal",
+      "received_at": "2026-08-10T10:41:00Z",
+      "initial_priority_hint": "high"
+    },
+    {
+      "id": "email-newsletter",
+      "sender": "weekly@techdigest.example",
+      "recipients": ["you@actmail.example"],
+      "subject": "This week in dev tools — Aug 10",
+      "body": "Top stories this week: a new terminal multiplexer hits 1.0; thoughts on type inference in 2026; why one team moved off microservices. Grab a coffee and skim. Unsubscribe at the bottom.",
+      "received_at": "2026-08-10T07:30:00Z",
+      "initial_priority_hint": "low"
+    }
+  ]
+}

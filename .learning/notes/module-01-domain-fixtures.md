@@ -1,0 +1,61 @@
+# Module 1 — Domain & Fixtures · Notes
+
+> 学习记录。本文件不是产品或架构事实。
+
+## 模块目标
+
+建立 domain schema 边界 + 种子 fixture + schema 测试。停顿证据：非法 action 被拒绝。
+
+## Build 证据
+
+**改动文件**：
+- `pyproject.toml`、`.gitignore`
+- `app/domain/{enums,email,analysis,actions,plan}.py`
+- `data/fixtures/emails.json`（4 封种子邮件）
+- `tests/test_domain_schema.py`（9 测试）
+
+**验证命令**：
+```
+.venv/bin/python -m pytest -q
+```
+
+**实际结果**：`9 passed in 0.02s`
+
+**覆盖**：
+1. 4 封 fixture 加载为 Email；
+2. 合法 plan（safe + risky action）通过；
+3. 未知工具名 `slack.post_message` 被拒；
+4. 额外参数 `bcc` 被拒（extra="forbid"）；
+5. 缺失必填字段被拒；
+6. 字段约束违例（duration_minutes=999）被拒；
+7. 空收件人列表被拒（min_length=1）；
+8. 低置信度（<0.5）无 uncertainties 被拒（AC-8）；
+9. confidence=1.5 越界被拒。
+
+## 关键设计点
+
+- `ProposedAction` 是 discriminated union，按 `tool` Literal 字段分发；`extra="forbid"` 阻止额外参数。模型只能提议预定义形状。
+- `PlannedAction.model_risk` 是模型自报，注释明确 advisory only；registry 覆盖在模块 5。
+- `EmailAnalysis` 有 `low_confidence_must_flag_uncertainty` validator：confidence<0.5 必须有 uncertainties（AC-8）。
+- domain 零框架依赖，只 import pydantic/typing/enum。
+
+## Challenge 题目（待用户作答）
+
+### Q1. 源码追踪
+一封邮件的某个 `ProposedAction` 从模型输出到被 `PlannedAction` 接受，要经过哪些校验？如果模型输出 `{"tool": "slack.post_message", ...}`，它会死在哪个机制、哪一行附近？请指出具体文件。
+
+### Q2. 技术选型 Why / Why Not
+为什么用 `discriminated union`（每种工具一个 args model + Literal tool 字段），而不是单一扁平 model（`tool: str` + `args: dict`）？至少给一个 Why Not 的真实替代方案及未选原因，并说出反事实：如果未来工具数量从 5 个涨到 50 个，当前选择何时会变痛？
+
+### Q3. 失败 / 边界
+`EmailAnalysis` 里我加了 `low_confidence_must_flag_uncertainty`（confidence<0.5 必须有 uncertainties）。这对应 AC-8。请回答：
+(a) 这个 validator 放在 domain schema 层合适吗？有没有它**挡不住**的"伪造确定性"场景？
+(b) `PlannedAction` 里 `model_risk` 是模型自报、注释说 advisory only。为什么还要存它？删掉不行吗？
+
+## 用户作答状态
+
+- 待用户作答（模块 1 允许中文，关键词中英对照）。
+
+## Spaced Review
+
+- 模块 5 Build 前：复述 discriminated union 如何阻止自由文本 + model_risk 为何 advisory。

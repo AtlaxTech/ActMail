@@ -23,6 +23,11 @@ class ActionResult(BaseModel):
     status: ActionStatus
     receipt: dict | None = None
     error: str | None = None
+    error_code: str | None = None
+    retryable: bool = False
+    idempotency_key: str | None = None
+    attempt: int = Field(default=0, ge=0)
+    deduplicated: bool = False
 
 
 class RunError(BaseModel):

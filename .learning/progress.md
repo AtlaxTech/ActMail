@@ -11,9 +11,9 @@
 
 ## 当前模块
 
-- 工程：模块 5 — Permission & Resume 已完成，`45 passed`；下一步进入模块 6 — Reliability。
+- 工程：模块 6 — Reliability 已完成，`50 passed`；下一步进入模块 7 — API, UI & Trace。
 - 学习：模块 4 保持 `EXPLAINING` / `NOT_ASSESSED`；M4-Q1/Q2 已附导师参考答案，等待用户日后对照学习或独立作答。
-- 下一工程停顿点：同一批准重复提交最多一个副作用；临时失败可恢复；部分成功只重试失败动作；相关测试全绿并完成 Module 6 笔记与聚焦提交。
+- 下一工程停顿点：Inbox→Analyze→批准/拒绝→retry→timeline 的 HTTP/UI 主链可见；API 错误不泄漏堆栈；DESIGN.md 视觉约束经截图核验。
 
 ## 模块进度
 
@@ -25,15 +25,15 @@
 | 3. Context & RAG | COMPLETE | PASS | 累计 34 个测试；用户已作答 |
 | 4. Graph & Planning | COMPLETE | EXPLAINING / NOT_ASSESSED | 累计 40 个测试；Challenge 标准答案已提供，用户未作答 |
 | 5. Permission & Resume | COMPLETE | EXPLAINING / NOT_ASSESSED | 累计 45 个测试；精确批准、拒绝、SQLite resume 已验证 |
-| 6. Reliability | NOT_STARTED | NOT_ASSESSED | — |
+| 6. Reliability | COMPLETE | EXPLAINING / NOT_ASSESSED | 累计 50 个测试；幂等、crash recovery、partial/retry 已验证 |
 | 7. API, UI & Trace | NOT_STARTED | NOT_ASSESSED | — |
 | 8. Evals & Defense | NOT_STARTED | NOT_ASSESSED | — |
 
 ## 本次实际验证
 
-- 2026-08-11：`.venv/bin/python -m pytest -q` → `45 passed in 1.51s`。
+- 2026-08-11：`.venv/bin/python -m pytest -q` → `50 passed in 1.75s`。
 - 已审计全部一方工程源码、fixture、测试、四份事实文档与 Module 0–4 学习材料。
-- 尚未实现：工具执行幂等/失败恢复、API/UI/trace、eval/对抗性测试。不得标记项目完成。
+- 尚未实现：API/UI/trace、eval/对抗性测试。不得标记项目完成。
 
 ## 已有学习证据
 
@@ -49,6 +49,6 @@
 
 ## 下一模块入口
 
-- 模块 6 — Reliability。
-- 对齐：PRD FR-6、AC-7；TECH_DESIGN §12、§17；Playbook Module 6。
-- 计划文件范围：持久 mock 外部系统、tool execution journal、幂等 key、错误分类/重试、失败注入、partial/retry 集成测试、Module 6 学习笔记。
+- 模块 7 — API, UI & Trace。
+- 对齐：PRD FR-1、FR-7、FR-8、AC-1–AC-6/AC-10/AC-12；TECH_DESIGN §8、§14；DESIGN.md；Playbook Module 7。
+- 计划文件范围：application service、domain/trace store、FastAPI routes、Jinja/Vanilla UI、DESIGN tokens、API/UI tests、截图、Module 7 学习笔记。

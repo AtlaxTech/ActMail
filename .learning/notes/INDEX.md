@@ -14,7 +14,7 @@ New module files follow [TEMPLATE.md](TEMPLATE.md). Do not overwrite earlier att
 | 3. Context & RAG | [module-03-context-rag.md](module-03-context-rag.md) | PASS | STABLE | 2026-08-12 |
 | 4. Graph & Planning | [module-04-graph-planning.md](module-04-graph-planning.md) | USER_ASSESSMENT_DEFERRED; reference answers provided | NOT_ASSESSED | — |
 | 5. Permission & Resume | [module-05-permission-resume.md](module-05-permission-resume.md) | USER_ASSESSMENT_DEFERRED; reference answers provided | NOT_ASSESSED | — |
-| 6. Reliability | — | NOT_STARTED | NOT_ASSESSED | — |
+| 6. Reliability | [module-06-reliability.md](module-06-reliability.md) | USER_ASSESSMENT_DEFERRED; reference answers provided | NOT_ASSESSED | — |
 | 7. API, UI & Trace | — | NOT_STARTED | NOT_ASSESSED | — |
 | 8. Evals & Defense | — | NOT_STARTED | NOT_ASSESSED | — |
 

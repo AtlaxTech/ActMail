@@ -148,10 +148,19 @@ def execute_approved_node(policy, approval_repository, registry):
             replacements.get(result.action_id, result)
             for result in state.get("action_results", [])
         ]
-        consumed = approval_repository.mark_consumed(request.approval_id)
+        all_approved_succeeded = all(
+            result.status == ActionStatus.SUCCEEDED
+            for result in results
+            if result.action_id in replacements
+        )
+        stored_request = (
+            approval_repository.mark_consumed(request.approval_id)
+            if all_approved_succeeded
+            else request
+        )
         return {
             "action_results": sorted(results, key=lambda result: result.ordinal),
-            "pending_approval": consumed,
+            "pending_approval": stored_request,
             "status": RunStatus.VERIFYING,
         }
     return node

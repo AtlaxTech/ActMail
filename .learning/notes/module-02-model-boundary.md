@@ -10,9 +10,9 @@
 
 ## 当前教学状态
 
-- 状态：`EXPLAINING`（Q2 DEFERRED：用户反馈 provider abstraction 没讲透，回 EXPLAINING 补课）
+- 状态：`PASS`（2026-08-11，Q1 + Q2 全通过）
 - Build 完成：8/8 模块 2 测试绿；模块 1 回归 9/9 绿；合计 17 passed。
-- Q1：`ANSWERED_PASS`。Q2：`DEFERRED`（教学设计问题，非用户失败）。
+- Q1：`ANSWERED_PASS`。Q2：`ANSWERED_PASS`（Q3 一次重答后通过）。
 
 ## 前置知识（Foundation）
 
@@ -228,24 +228,53 @@ Email ──> ModelGateway.analyze_email(email)
 - **Stronger answer**：单子进 `ModelGateway.analyze_email` → Attempt1 `provider.analyze_email()` 返回 `ModelCallResult(raw_output=dict)` → `EmailAnalysis.model_validate(raw_output)` → `intent="meeting"` 不在 `Intent` 枚举 → `ValidationError` → 提取 errors → Attempt2 `provider.analyze_email(..., repair_context=errors)` 重抄 → 再 validate → 过则 `AnalyzeResult(repair_attempts=1)` 送下游，不过则 `OutputSchemaInvalid`。proposal 是 `ModelCallResult.raw_output`（dict，未验证），fact 是 `AnalyzeResult.analysis`（`EmailAnalysis`，已验证）；gateway 是唯一把前者变成后者的地方，返回类型只装 fact，所以下游**类型上**就拿不到 raw dict——哪怕只抄错一个字，`ValidationError` 照样抛，dict 照样不离开 gateway。失败场景：repair 只管 schema 形状不管网络；`LiveModel` 超时属 Transient，归模块 6 上层重试。
 - **状态**：`ANSWERED_PASS`
 
-## 当前 Challenge（Q2，2026-08-11，状态 DEFERRED — 教学设计问题，非用户失败）
+## 当前 Challenge（Q2，2026-08-11，状态 AWAITING_ANSWER — 重新出题）
 
-> 2026-08-11：用户对 Q2 反馈"这个你有讲过么？"。原讲解术语表和 Why/WhyNot 里只是一句话带过 provider abstraction，没专门带读代码、没讲透，属教学设计不足。按 Playbook §4.6 标 `DEFERRED`，回 EXPLAINING 补课（见 Learner Q&A 记录）。重讲后重新问 readiness，再决定是否重新出 Q2。
+> 历史：原 Q2（DEFERRED）因 provider abstraction 没讲透被退回 EXPLAINING。补讲 + 类比澄清后（见 Learner Q&A 记录 + Analogy"Provider Abstraction 类比（澄清版）"小节），用户 2026-08-11 确认"可以继续了"。重新出题，聚焦反事实 + 限制，避免与已复述的 Why 重复。
 
-**题目**：我们让传菜员满足同一个"传菜员协议"（`ModelProvider`），不管是机器人传菜员（`FakeModel`）还是真人电话传菜员（`LiveModel`），收银台（gateway）用同一套方式对待它们。另一种做法是：收银台直接自己打电话去总店点单（业务代码直调 openai SDK），不设传菜员这个中间层。
-
-请用大白话讲：
-1. 为什么选"传菜员协议"而不是"收银台自己打电话"？给一个真实理由。
-2. 反事实：如果以后要从"电话点单"换成"APP 点单"（换 provider），两种做法各要改哪里？哪种更省事、更不容易漏？
+**题目**：餐厅经理（`ModelGateway`）现在用真人电话传菜员（`LiveModel`）。以后要换成"APP 传菜员"（换 provider）。
+1. 用我们现在的"岗位说明书"（`ModelProvider` Protocol）做法：要改哪里？不改哪里？
+2. 如果当初是"经理自己打电话"（业务代码直调 openai SDK）的做法，又要改哪里？为什么更容易漏？
+3. 给一个"岗位说明书"做法的**限制或代价**（什么时候它反而是累赘）。
 
 **目标源码**：
 - `app/model/base.py` 的 `ModelProvider` Protocol（fake/live 共用）
-- `app/model/gateway.py` 依赖 protocol 而非具体 provider
+- `app/model/gateway.py` 依赖 protocol 而非具体 provider（`__init__(provider: ModelProvider)`）
 - `app/model/fake.py` 与 `app/model/live.py` 都满足同一协议
 
 **考察点**：
-- provider abstraction：业务代码依赖协议而非具体实现，fake/live 可替换，下游零改动。
-- Why Not 直调 SDK：难测试（要联网/mock）、raw dict 到处流、换 provider 改多处。
-- 反事实（§7.2）：换 provider 时，协议做法只换一个 provider 实现，gateway/下游不动；直调做法要改每个调用点。
+- 换 provider：协议做法只新增一个满足 Protocol 的类，gateway/下游零改动；直调做法要改每个调用点，漏一个就 bug。
+- 限制：多一层抽象有仪式感；永不换模型且不测试时直调更省事（但 ActMail 要 fake/live 双跑 + evals，必需）。
 
-**用户原始回答**：_待作答_
+**用户原始回答（2026-08-11）**：
+> 1. 换provider时，协议做法只新增一个满足Protocol的类即可，调用方和后台无改动。
+> 2. 如果当初是自己打电话，那么也就是直调 SDK 做法要改每个调用点，漏一个就会出 bug。更容易漏的原因是难测试；模型输出未教研就近系统，raw dict会到处流；后续只要换provider就需要改多处，遗漏概率大大增加。
+> 3. 如果模型经常第一次就脏，repair 会让成本翻倍且延迟上升，这时要换更强模型、收紧 structured output、或加 schema-constrained decoding。
+
+**反馈**：
+- **Correct**：
+  - Q1：协议做法只新增一个满足 Protocol 的类，调用方/后台零改动——对。
+  - Q2：直调做法要改每个调用点、漏一个就 bug、多处改遗漏概率高——核心因果对。
+- **Missing（非阻塞）**：Q2 把"难测试""raw dict 到处流"当成"换 provider 容易漏"的原因。它们是直调的**其他**缺点，不是"换 provider 时容易漏"的直接原因——直接原因是"调用点多，每个都要手动改，没有协议层兜底"。难测试只是让漏了不易发现。
+- **Incorrect**：Q3 答成了 **repair** 的限制（"模型第一次就脏→成本翻倍"），不是 **provider abstraction** 的限制。这是两个不同机制：repair 是 gateway 的校验重试；provider abstraction 是 Protocol 抽象层。不能混。
+- **Stronger answer**（Q3）：provider abstraction 的代价是**多一层抽象**（Protocol + 多个 provider 类）的仪式感/复杂度；如果**永不换模型且从不写测试**，直调 SDK 更省事。但 ActMail 要 fake/live 双跑 + evals，这层抽象是刚需，不是累赘。
+- **Retry**：重答 Q3——provider abstraction（岗位说明书）做法的一个限制或代价。
+- **状态**：`ANSWERED_PARTIAL`（Q1/Q2 PASS，Q3 待重答）
+
+**Q3 重答（2026-08-11）**：
+> 哦哦 是我看岔了。设置抽象比较适用于经常需要改动的场景。但是如果永远不涉及改动，多一层抽象的意义就不大了反而多增加了维护成本。比如永不换模型且不测试的情况下不如直调更省事。
+
+**重答反馈**：
+- **Correct**：抽象适用于经常需要改动的场景；永不改动时多一层抽象意义不大、反而增加维护成本；永不换模型且不测试时直调更省事。核心因果独立成立——抽象层的价值前提是"会变动/要测试"，否则就是多余维护成本。
+- **状态**：`ANSWERED_PASS`（Q3 重答通过）
+
+## 模块 2 结论
+
+```
+Module 2: PASS — evidence: 17/17 tests green (module 1 regression 9 + module 2 new 8), user explained: model proposal vs system fact (raw dict 不离开 gateway，类型层保证), provider abstraction (说明书≠人，换 provider 只改一个实现，代价是多一层抽象维护成本), schema repair 一次上限; remaining gap: 补 repair 只管 schema 不管网络（模块6 Transient）记入 spaced-review
+```
+
+**Spaced Review**：
+- +1d (2026-08-12)：模块2 Q1 复述（proposal vs fact + repair 流程 + raw dict 类型层不离开 gateway）；模块1 Q1 复述（slack.post 退单 + 与 registry 无关）。
+- +3d (2026-08-14)：模块2 Q2 复述（provider abstraction Why + 换 provider 反事实 + 限制）；模块1 Q2 复述（专用 vs 通用单子职责分离）。
+- +7d (2026-08-18)：补 extra='forbid' 机制名 + bcc 泄露反事实；补 repair 只管 schema 不管网络（模块6 Transient）。

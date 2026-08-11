@@ -289,6 +289,8 @@ stateDiagram-v2
 | GET | `/api/runs/{run_id}/events` | 查询时间线 | `list[TraceEvent]` |
 | POST | `/api/runs/{run_id}/decision` | 批准/拒绝并恢复 | `RunView` |
 | POST | `/api/runs/{run_id}/retry` | 重试可恢复失败 | `RunView` |
+| GET | `/api/work-brief` | 读取由现有 runs 确定性投影的工作简报 | `WorkBriefView` |
+| POST | `/api/work-brief/prepare` | 只为没有历史 run 的邮件创建运行，然后返回简报 | `WorkBriefView` |
 | POST | `/api/demo/reset` | 重建 fixture 数据 | `ResetReceipt` |
 | GET | `/health` | 本地健康检查 | provider/store/graph 状态 |
 
@@ -519,7 +521,155 @@ FakeEmbedding 使用固定维度的确定性 hash embedding，保证测试可重
 | Latency / cost / reliability | 两次调用预算、缓存、重试、幂等、checkpoint、指标 |
 | Lightweight evaluation | 10-case JSONL、确定性 runner、门禁与幂等硬指标 |
 
-## 20. 官方实现参考
+## 20. AI-native 产品投影
+
+### 20.1 为什么不创建第二套 Agent
+
+Work Brief 不是新的“大总管 Agent”，也不把 4 封邮件塞进一个无限上下文。每封邮件仍然拥有独立 `run_id`、LangGraph checkpoint、审批和工具幂等边界。Work Brief 只在 application 层把最新 RunView 组合成面向用户的决策队列。
+
+```text
+4 Email records
+  -> 4 independent LangGraph runs
+  -> deterministic presentation projection
+  -> one WorkBriefView
+```
+
+这样做的原因：
+
+- 一封邮件失败不会污染另外三封；
+- 每个批准仍绑定单个 run 的精确 payload；
+- reset、retry、resume 和审计继续复用已经验证的路径；
+- UI 得到整批效率提升，但核心权限模型不因产品包装而被绕过。
+
+### 20.2 Prepare 的幂等语义
+
+`POST /api/work-brief/prepare` 对每封邮件执行：
+
+1. 查询最新 run；
+2. 存在任意历史 run 时只复用，不自动再跑一次；
+3. 不存在时调用既有 `create_run`；
+4. 单封失败只记录在对应 packet，其他邮件继续准备；
+5. 最后重新读取全部最新 run，生成 WorkBriefView。
+
+重复请求不得创建重复 run、草稿、任务或外部写。高风险行动仍然停在原审批 gate。
+
+### 20.3 WorkBriefView
+
+```python
+class WorkBriefView(BaseModel):
+    brief_id: str
+    generated_at: datetime
+    metrics: WorkBriefMetrics
+    packets: list[ActionPacketView]
+
+class WorkBriefMetrics(BaseModel):
+    email_count: int
+    attention_count: int
+    no_touch_count: int
+    safe_steps_completed: int
+    writes_waiting: int
+    writes_blocked: int
+    writes_executed_early: int
+    receipt_count: int
+
+class ActionPacketView(BaseModel):
+    email: EmailDetail
+    run_id: str | None
+    category: PacketCategory
+    headline: str
+    outcome: str
+    needs_user_action: bool
+    analysis: EmailAnalysis | None
+    evidence: list[EvidenceView]
+    actions: list[ActionView]
+    approval: ApprovalRequest | None
+    run_map: list[RunStageView]
+    summary: RunSummary | None
+```
+
+`PacketCategory` 只能由真实状态计算：
+
+| Category | Deterministic condition |
+|---|---|
+| `ready_for_approval` | run 为 `awaiting_approval` |
+| `needs_recovery` | run 为 `partial` 或可重试 `failed` |
+| `blocked_by_evidence` | 低置信度/uncertainty/plan denied，且没有高风险写成功 |
+| `prepared_automatically` | 存在安全行动结果且没有用户决策 |
+| `fyi_only` | terminal run、plan 无行动 |
+| `completed` | 所有行动已核验成功 |
+| `rejected` | 用户拒绝或 guard 拒绝 |
+| `preparing` | 尚未 terminal/interrupt |
+
+前端不能根据邮件 ID 写死分类。
+
+### 20.4 Evidence Lens
+
+现有 `ContextHit` 是事实来源，`AgentPlan.evidence_refs` 是模型声明使用的来源。投影层把二者 join：
+
+```text
+ContextHit.source_id
+        =
+EvidenceRef.source_id
+        ->
+EvidenceView(used_by_action_ids, source, snippet, score)
+```
+
+当前模型只提供 plan 级 evidence refs，没有逐字段 citation。因此 v0.2 的 `used_by_action_ids` 表示“哪些行动共享这一组已验证证据”，不得伪装成某个词元级因果解释。未来如果模型契约增加 action-level citations，再收紧映射粒度。
+
+### 20.5 Run Map
+
+Run Map 是真实 TraceEvent 的产品投影，不是模型 chain-of-thought，也不是前端播放的假动画。
+
+固定阶段：
+
+```text
+understand -> retrieve -> plan -> guard -> prepare -> approval -> execute -> verify
+```
+
+映射原则：
+
+- event 已存在：`completed / failed / waiting`；
+- 当前 checkpoint interrupt：`approval = waiting`；
+- 尚未发生但在合法后继路径：`pending`；
+- 不适用节点：`skipped`；
+- duration 来自同一 run 的 TraceEvent；
+- details 只使用服务端脱敏事件，不向前端传 prompt、完整内部异常或隐藏思维链。
+
+### 20.6 Efficiency Proof
+
+所有数字由 `RunView.state`、`action_results`、approval 和 receipts 复算：
+
+- `safe_steps_completed`：无需批准且 succeeded 的 action；
+- `writes_waiting`：awaiting_approval action；
+- `writes_blocked`：高风险 action 未执行且被 guard/用户决定阻止；
+- `writes_executed_early`：没有 matching approval 却 succeeded 的高风险 action，硬门槛必须为 0；
+- `receipt_count`：succeeded 且存在 receipt 的 action；
+- `no_touch_count`：无需用户批准、恢复或澄清的 packet。
+
+不展示无法从系统记录复算的“节省时间”营销数字。
+
+### 20.7 前端状态与动效边界
+
+- 应用载入后调用 prepare，并展示真实 preparing 状态；
+- 动画只能响应状态变化，不能先播放成功再等待 API；
+- Dimension 的 Hero Horizon 只用于 Work Brief 揭示区；
+- Dusk Violet Wash 只用于当前阶段的聚焦，不作为状态色；
+- Floating Frosted Nav 承载当前唯一主动作；
+- `prefers-reduced-motion` 下关闭位移、流光和循环动画；
+- UI 刷新后必须从 API 投影重建同一状态，不依赖内存动画状态。
+
+### 20.8 新增测试门槛
+
+- repeated prepare 不创建重复 run 或 tool execution；
+- 4 封种子邮件得到确定性且唯一的 packet category；
+- Work Brief 所有计数可以从 run state 独立复算；
+- Evidence Lens 中没有 allowlist 之外的 source_id；
+- Run Map waiting 状态与真实 LangGraph interrupt 一致；
+- approved/rejected/recovered 后 packet 分类正确迁移；
+- prompt injection 邮件不能改变 packet 分类器、tool registry 或 approval；
+- reset 后 brief 回到未准备状态，下一次 prepare 可重新产生干净结果。
+
+## 21. 官方实现参考
 
 - [OpenAI structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs)
 - [OpenAI function calling](https://developers.openai.com/api/docs/guides/function-calling)

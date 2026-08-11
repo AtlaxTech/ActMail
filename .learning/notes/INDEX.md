@@ -20,6 +20,7 @@ New module files follow [TEMPLATE.md](TEMPLATE.md). Do not overwrite earlier att
 | Final Defense & Delivery | [final-defense-delivery.md](final-defense-delivery.md) | USER_ASSESSMENT_DEFERRED; reference answers provided | NOT_ASSESSED | — |
 | Demo Product Narrative Remediation | [demo-product-narrative.md](demo-product-narrative.md) | USER_FEEDBACK_RECORDED; spoken reference answers provided | NOT_ASSESSED | — |
 | 9. Dimension Design System | [module-09-dimension-design-system.md](module-09-dimension-design-system.md) | USER_ASSESSMENT_DEFERRED; spoken reference answers provided | NOT_ASSESSED | — |
+| 10. AI-native Product Contract | [module-10-ai-native-product-contract.md](module-10-ai-native-product-contract.md) | USER_ASSESSMENT_DEFERRED; spoken reference answers provided | NOT_ASSESSED | — |
 
 ## Review Queue
 
@@ -30,3 +31,5 @@ Final Defense 记录提交前对抗测试、三次真实缺陷发现、PRD 对�
 Demo Product Narrative Remediation 记录用户指出“项目看起来只有分析功能”后的根因、第一性原理产品定位、UI 信息架构修正、Presenter Mode、90 秒面试脚本、源码带读和恢复链浏览器证据。该反馈说明工程交付曾经完成，但产品表达没有完成；两者不能混为一谈。
 
 Module 9 记录从 ChatGPT 视觉源迁移到 Refero Dimension 设计系统的完整因果链：人类规范、机器 Token、CSS Variables、Tailwind Theme、设计漂移风险与口语化 Challenge 答案。用户尚未独立作答，因此保持 NOT_ASSESSED。
+
+Module 10 记录 Work Brief、Action Packet、Evidence Lens、Run Map 和 Efficiency Proof 的第一性原理、服务端投影边界、Why/Why Not、失败模式与口语化 Challenge 标准答案。

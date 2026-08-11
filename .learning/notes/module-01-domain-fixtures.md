@@ -8,10 +8,20 @@
 
 ## 当前教学状态
 
-- 状态：`EXPLAINING`
-- Readiness：`NOT_READY`
-- 原 Challenge：`DEFERRED_NOT_ATTEMPTED`
-- 说明：用户反馈多个术语尚未理解。此前直接给出三道综合题属于教学门禁缺失，不计作用户失败或 `RETRY`。
+- 状态：`AWAITING_ANSWER`
+- Readiness：`READY`（用户 2026-08-11 明确"准备好了"）
+- 讲解已完成：餐厅类比 + ProposedAction 逐行拆解
+- 原 Challenge：`DEFERRED`（已用白话重讲替代）
+
+## 当前 Challenge（白话 Q1，2026-08-11，状态 AWAITING_ANSWER）
+
+**题目**：顾客（模型）递给收银台一张单子，菜名写的是 `slack.post`。请用大白话讲：收银台（Pydantic）拿到这张单子后会发生什么？走到哪一步、为什么退单？这道退单跟"registry（菜单的辣度登记表，模块 5 才有）"有没有关系？为什么？
+
+**目标源码**：`app/domain/actions.py:64-73`（ProposedAction）、`:30/37/44/50/57`（5 个 Literal tool）。
+
+**考察点**：slack.post 不在 5 张配料单的 Literal 里 → discriminator 找不到匹配分支 → 退单（ValidationError）；与 registry 无关（registry 是模块 5 risk 覆盖，不是工具名校验）。
+
+**用户原始回答**：`AWAITING_ANSWER`
 
 下一轮必须先按以下顺序讲解并允许自由提问：
 

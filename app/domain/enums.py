@@ -71,3 +71,16 @@ class SourceType(StrEnum):
     EMAIL = "email"
     USER_MEMORY = "user_memory"
     KNOWLEDGE = "knowledge"
+
+
+class ApprovalStatus(StrEnum):
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+    CONSUMED = "consumed"
+    INVALIDATED = "invalidated"
+
+
+class ApprovalDecisionValue(StrEnum):
+    APPROVE = "approve"
+    REJECT = "reject"

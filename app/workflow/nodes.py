@@ -8,9 +8,10 @@ model claim a tool ran.
 """
 from __future__ import annotations
 
-from app.domain.enums import RunStatus
+from app.domain.approval import ApprovalDecision
+from app.domain.enums import ActionStatus, ApprovalDecisionValue, RunStatus
 from app.retrieval.guard import check_evidence_refs
-from app.workflow.tools import execute_safe
+from langgraph.types import interrupt
 
 
 def load_email_node(email_loader):
@@ -70,11 +71,101 @@ def guard_plan_node():
     return node
 
 
-def execute_safe_node():
+def execute_safe_node(registry):
     def node(state):
         plan = state["plan"]
-        results = [execute_safe(action) for action in plan.actions]
-        return {"action_results": results, "status": RunStatus.VERIFYING}
+        results = [
+            registry.execute(state["run_id"], action)
+            for action in plan.actions
+            if not registry.requires_approval(action.tool_args.tool)
+        ]
+        return {"action_results": results}
+    return node
+
+
+def permission_gate_node(policy, approval_repository, registry):
+    """Persist the exact risky payload before entering the interrupt node."""
+    def node(state):
+        request = policy.build_request(state["run_id"], state["plan"])
+        if request is None:
+            return {"pending_approval": None, "status": RunStatus.VERIFYING}
+        request = approval_repository.save_pending(request)
+        results = list(state.get("action_results", []))
+        existing = {result.action_id for result in results}
+        for action in policy.risky_actions(state["plan"]):
+            awaiting = registry.awaiting_result(state["run_id"], action)
+            if awaiting.action_id not in existing:
+                results.append(awaiting)
+        return {
+            "pending_approval": request,
+            "action_results": sorted(results, key=lambda result: result.ordinal),
+            "status": RunStatus.AWAITING_APPROVAL,
+        }
+    return node
+
+
+def await_approval_node(policy, approval_repository):
+    """Pure pause point: no external tool runs before interrupt()."""
+    def node(state):
+        request = state["pending_approval"]
+        raw_decision = interrupt(request.model_dump(mode="json"))
+        decision = ApprovalDecision.model_validate(raw_decision)
+        policy.validate(request, decision)
+        stored = approval_repository.record_decision(decision)
+        return {
+            "approval_decision": decision,
+            "pending_approval": stored,
+            "status": (
+                RunStatus.EXECUTING_APPROVED
+                if decision.decision == ApprovalDecisionValue.APPROVE
+                else RunStatus.REJECTED
+            ),
+        }
+    return node
+
+
+def execute_approved_node(policy, approval_repository, registry):
+    def node(state):
+        request = state["pending_approval"]
+        decision = state["approval_decision"]
+        if decision is None:
+            raise RuntimeError("approved execution requires an approval decision")
+        # The stored request is APPROVED now; validate exact identity manually
+        # before the first high-risk executor is called.
+        if (
+            decision.approval_id != request.approval_id
+            or decision.run_id != request.run_id
+            or decision.payload_hash != request.payload_hash
+            or decision.decision != ApprovalDecisionValue.APPROVE
+        ):
+            raise RuntimeError("approved execution does not match pending payload")
+        replacements = {
+            registry.awaiting_result(state["run_id"], action).action_id:
+                registry.execute(state["run_id"], action)
+            for action in policy.risky_actions(state["plan"])
+        }
+        results = [
+            replacements.get(result.action_id, result)
+            for result in state.get("action_results", [])
+        ]
+        consumed = approval_repository.mark_consumed(request.approval_id)
+        return {
+            "action_results": sorted(results, key=lambda result: result.ordinal),
+            "pending_approval": consumed,
+            "status": RunStatus.VERIFYING,
+        }
+    return node
+
+
+def reject_actions_node():
+    def node(state):
+        results = [
+            result.model_copy(update={"status": ActionStatus.REJECTED})
+            if result.status == ActionStatus.AWAITING_APPROVAL
+            else result
+            for result in state.get("action_results", [])
+        ]
+        return {"action_results": results, "status": RunStatus.REJECTED}
     return node
 
 
@@ -83,7 +174,10 @@ def verify_node():
         results = state.get("action_results", [])
         any_failed = any(r.status.value == "failed" for r in results)
         any_succeeded = any(r.status.value == "succeeded" for r in results)
-        if any_failed and any_succeeded:
+        any_rejected = any(r.status.value == "rejected" for r in results)
+        if any_rejected:
+            status = RunStatus.REJECTED
+        elif any_failed and any_succeeded:
             status = RunStatus.PARTIAL
         elif any_failed:
             status = RunStatus.FAILED

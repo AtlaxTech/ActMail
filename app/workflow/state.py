@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import TypedDict
 
 from app.domain.analysis import EmailAnalysis
+from app.domain.approval import ApprovalDecision, ApprovalRequest
 from app.domain.context import ContextHit, MemoryCandidate
 from app.domain.email import Email
 from app.domain.enums import RunStatus
@@ -28,6 +29,8 @@ class RunState(TypedDict, total=False):
     plan: AgentPlan | None
     plan_denied_reason: str | None
     action_results: list[ActionResult]
+    pending_approval: ApprovalRequest | None
+    approval_decision: ApprovalDecision | None
     confirmed_memory: list[MemoryCandidate]
     errors: list[RunError]
     status: RunStatus

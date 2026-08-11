@@ -105,7 +105,10 @@ class TestAlphaOrderedPlan:
         results = result["action_results"]
         assert len(results) == len(plan.actions)
         assert any(r.status.value == "succeeded" for r in results)
-        assert result["status"] in {RunStatus.SUCCEEDED, RunStatus.PARTIAL}
+        # Module 5 extends the Alpha plan with two HIGH-risk actions.  Safe
+        # actions still run first; the graph then pauses before those writes.
+        assert result["status"] == RunStatus.AWAITING_APPROVAL
+        assert any(r.status.value == "awaiting_approval" for r in results)
 
     def test_alpha_plan_evidence_refs_are_real(self, graph):
         """The plan's evidence_refs must all come from retrieved context."""

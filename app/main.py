@@ -14,6 +14,7 @@ from app.application.service import (
     ActiveRunConflict,
     ApplicationError,
     InvalidRunState,
+    RecoverableRunFailure,
     RunNotFound,
 )
 from app.bootstrap import AppContainer
@@ -95,6 +96,16 @@ def create_app(data_dir=None, *, failure_injector=None) -> FastAPI:
     @application.exception_handler(InvalidRunState)
     async def run_conflict(_request: Request, exc: ApplicationError):
         return _error(status_code=409, code=exc.code, message=str(exc), run_id=exc.run_id)
+
+    @application.exception_handler(RecoverableRunFailure)
+    async def recoverable_run_failure(_request: Request, exc: RecoverableRunFailure):
+        return _error(
+            status_code=503,
+            code=exc.code,
+            message=str(exc),
+            retryable=exc.retryable,
+            run_id=exc.run_id,
+        )
 
     @application.exception_handler(InvalidApprovalDecision)
     @application.exception_handler(ApprovalConflict)

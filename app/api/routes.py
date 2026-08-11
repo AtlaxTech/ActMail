@@ -5,6 +5,8 @@ from fastapi import APIRouter, Request
 
 from app.api.schemas import ConfirmMemoryRequest, CreateRunRequest, DecisionRequest
 from app.bootstrap import DEFAULT_USER_ID
+from app.domain.enums import ToolName
+from app.tools.reliability import FailureMode
 
 
 router = APIRouter(prefix="/api")
@@ -68,4 +70,21 @@ def reset_demo(request: Request) -> dict:
         "status": "reset",
         "email_count": len(_service(request).list_emails()),
         "memory_count": len(_service(request).list_memories(DEFAULT_USER_ID)),
+    }
+
+
+@router.post("/demo/fail-next-calendar")
+def fail_next_calendar(request: Request) -> dict:
+    """Arm the visible manual-recovery demo; no production adapter exists."""
+    request.app.state.container.failure_injector.replace(
+        ToolName.CALENDAR_CREATE_EVENT,
+        [
+            FailureMode.TRANSIENT_BEFORE_EFFECT,
+            FailureMode.TRANSIENT_BEFORE_EFFECT,
+        ],
+    )
+    return {
+        "status": "armed",
+        "tool": ToolName.CALENDAR_CREATE_EVENT,
+        "automatic_failures": 2,
     }

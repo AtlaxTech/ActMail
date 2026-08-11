@@ -72,6 +72,22 @@ def test_alpha_run_pauses_with_confirmed_memory_and_zero_high_writes(demo):
     assert application.state.container.tool_store.count(ToolName.MAIL_SEND) == 0
     assert application.state.container.tool_store.count(ToolName.CALENDAR_CREATE_EVENT) == 0
     assert application.state.container.tool_store.count(ToolName.MAIL_SAVE_DRAFT) == 1
+    plan_actions = run["state"]["plan"]["actions"]
+    send = next(
+        action
+        for action in plan_actions
+        if action["tool_args"]["tool"] == "mail.send"
+    )
+    draft = next(
+        action
+        for action in plan_actions
+        if action["tool_args"]["tool"] == "mail.save_draft"
+    )
+    assert send["model_risk"] == "low"
+    assert send["authoritative_risk"] == "high"
+    assert send["approval_required"] is True
+    assert draft["authoritative_risk"] == "low"
+    assert draft["approval_required"] is False
 
     nodes = [event["node"] for event in run["events"]]
     assert nodes[:5] == [
@@ -214,6 +230,60 @@ def test_api_retry_runs_only_failed_retryable_action(tmp_path):
         assert retried.json()["run"]["status"] == "succeeded"
         assert application.state.container.tool_store.count(ToolName.MAIL_SEND) == 1
         assert application.state.container.tool_store.count(ToolName.CALENDAR_CREATE_EVENT) == 1
+
+
+def test_demo_failure_control_exposes_partial_then_manual_recovery(demo):
+    application, client = demo
+    armed = client.post("/api/demo/fail-next-calendar")
+    paused = _start_alpha(client)
+
+    partial = client.post(
+        f"/api/runs/{paused['run_id']}/decision",
+        json=_decision(paused),
+    ).json()["run"]
+
+    assert armed.json() == {
+        "status": "armed",
+        "tool": "calendar.create_event",
+        "automatic_failures": 2,
+    }
+    assert partial["status"] == "partial"
+    failed = next(
+        result
+        for result in partial["state"]["action_results"]
+        if result["tool"] == "calendar.create_event"
+    )
+    assert failed["status"] == "failed"
+    assert failed["retryable"] is True
+    assert failed["attempt"] == 2
+    assert application.state.container.tool_store.count(ToolName.MAIL_SEND) == 1
+    assert application.state.container.tool_store.count(ToolName.CALENDAR_CREATE_EVENT) == 0
+
+    recovered = client.post(f"/api/runs/{paused['run_id']}/retry").json()["run"]
+
+    assert recovered["status"] == "succeeded"
+    assert application.state.container.tool_store.count(ToolName.MAIL_SEND) == 1
+    assert application.state.container.tool_store.count(ToolName.CALENDAR_CREATE_EVENT) == 1
+
+
+def test_reset_disarms_demo_failure(demo):
+    _application, client = demo
+    client.post("/api/demo/fail-next-calendar")
+    client.post("/api/demo/reset")
+    paused = _start_alpha(client)
+
+    completed = client.post(
+        f"/api/runs/{paused['run_id']}/decision",
+        json=_decision(paused),
+    ).json()["run"]
+
+    calendar = next(
+        result
+        for result in completed["state"]["action_results"]
+        if result["tool"] == "calendar.create_event"
+    )
+    assert completed["status"] == "succeeded"
+    assert calendar["attempt"] == 1
 
 
 def test_unknown_resources_and_extra_fields_use_stable_error_shape(demo):

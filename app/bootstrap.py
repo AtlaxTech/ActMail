@@ -103,6 +103,7 @@ class AppContainer:
         self.memories.reset()
         self.execution_journal.reset()
         self.tool_store.reset()
+        self.failure_injector.clear()
         self._reset_checkpoints()
         self._seed_demo_memories()
 

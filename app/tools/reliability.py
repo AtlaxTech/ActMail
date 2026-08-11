@@ -133,6 +133,12 @@ class PermanentToolError(ToolExecutionError):
     retryable = False
 
 
+class ToolArgsInvalid(PermanentToolError):
+    """Semantically invalid arguments stopped before an adapter side effect."""
+
+    code = "TOOL_ARGS_INVALID"
+
+
 class SimulatedCrashAfterSideEffect(RuntimeError):
     """The adapter committed, but the execution journal did not record success."""
 
@@ -151,6 +157,13 @@ class FailureInjector:
 
     def add(self, tool: ToolName, mode: FailureMode) -> None:
         self.rules.setdefault(tool, []).append(mode)
+
+    def replace(self, tool: ToolName, modes: list[FailureMode]) -> None:
+        """Arm one deterministic demo scenario without stacking old clicks."""
+        self.rules[tool] = list(modes)
+
+    def clear(self) -> None:
+        self.rules.clear()
 
     def before(self, tool: ToolName) -> None:
         mode = self._peek(tool)

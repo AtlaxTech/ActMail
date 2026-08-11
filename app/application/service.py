@@ -14,10 +14,11 @@ from typing import Any
 from langgraph.types import Command
 from pydantic import BaseModel
 
-from app.domain.approval import ApprovalDecision
+from app.domain.approval import ApprovalDecision, ApprovalRequest
 from app.domain.enums import ApprovalDecisionValue, RunStatus
-from app.domain.run import UsageSummary
+from app.domain.run import RunError, UsageSummary
 from app.observability.tracing import TraceRecorder
+from app.workflow.permission import InvalidApprovalDecision
 from app.workflow.retry import retry_failed_actions
 
 
@@ -40,6 +41,13 @@ class ActiveRunConflict(ApplicationError):
 
 class InvalidRunState(ApplicationError):
     code = "INVALID_RUN_STATE"
+
+
+class RecoverableRunFailure(ApplicationError):
+    """A durable checkpoint can safely continue the interrupted workflow."""
+
+    code = "WORKFLOW_INTERRUPTED"
+    retryable = True
 
 
 def to_jsonable(value: Any) -> Any:
@@ -139,11 +147,29 @@ class ActMailService:
                 and existing.get("decision") == str(decision)
             ):
                 return self.get_run(run_id)
-            raise InvalidRunState("run already has a different approval decision", run_id=run_id)
+            raise InvalidRunState(
+                "run already has a different approval decision",
+                run_id=run_id,
+            )
         if projection.status != RunStatus.AWAITING_APPROVAL:
             raise InvalidRunState(
                 f"run is {projection.status.value}, not awaiting approval",
                 run_id=run_id,
+            )
+
+        # Reject tampering before Command(resume=...) reaches LangGraph.
+        # A failed resume input can itself be durably queued by a checkpointer;
+        # validating first keeps poisoned decisions out of workflow state.
+        request = ApprovalRequest.model_validate(state.get("pending_approval"))
+        if approval_id != request.approval_id:
+            raise InvalidApprovalDecision(
+                "approval_id does not match pending request"
+            )
+        if run_id != request.run_id:
+            raise InvalidApprovalDecision("run_id does not match pending request")
+        if payload_hash != request.payload_hash:
+            raise InvalidApprovalDecision(
+                "payload_hash does not match displayed actions"
             )
 
         approved = ApprovalDecision(
@@ -162,14 +188,34 @@ class ActMailService:
 
     def retry(self, run_id: str) -> dict:
         projection = self._require_run(run_id)
+        config = self._config(projection.thread_id)
+        snapshot = self._graph.get_state(config)
+        state = dict(snapshot.values)
+
+        # A node-level crash leaves `next` pointing at the uncommitted node.
+        # Resume the graph from that durable boundary.  This is different from
+        # a completed PARTIAL run, where only failed action results are retried.
+        if snapshot.next:
+            if (
+                projection.status == RunStatus.AWAITING_APPROVAL
+                and not state.get("approval_decision")
+            ):
+                raise InvalidRunState(
+                    "run still requires an exact approval decision",
+                    run_id=run_id,
+                )
+            self._stream_graph(
+                None,
+                run_id=run_id,
+                thread_id=projection.thread_id,
+            )
+            return self.get_run(run_id)
+
         if projection.status not in {RunStatus.PARTIAL, RunStatus.FAILED}:
             raise InvalidRunState(
                 f"run is {projection.status.value}; only failed runs can retry",
                 run_id=run_id,
             )
-        config = self._config(projection.thread_id)
-        snapshot = self._graph.get_state(config)
-        state = dict(snapshot.values)
         started = datetime.now(UTC)
         update = retry_failed_actions(state, self._registry, self._approvals)
         self._graph.update_state(config, update)
@@ -198,14 +244,29 @@ class ActMailService:
 
     def get_run(self, run_id: str) -> dict:
         projection = self._require_run(run_id)
+        view = projection.model_dump(mode="json")
+        view["state"] = self._public_state(projection.state)
         return {
-            **projection.model_dump(mode="json"),
+            **view,
             "events": [
                 event.model_dump(mode="json")
                 for event in self._runs.events(run_id)
             ],
             "summary": self._runs.summary(run_id).model_dump(mode="json"),
         }
+
+    def _public_state(self, state: dict) -> dict:
+        """Add deterministic policy facts to the API projection."""
+        projected = to_jsonable(state)
+        plan = projected.get("plan")
+        if plan is not None:
+            for action in plan.get("actions", []):
+                tool = action["tool_args"]["tool"]
+                action["authoritative_risk"] = self._registry.authoritative_risk(
+                    tool
+                ).value
+                action["approval_required"] = self._registry.requires_approval(tool)
+        return projected
 
     def events(self, run_id: str) -> list[dict]:
         self._require_run(run_id)
@@ -266,10 +327,59 @@ class ActMailService:
                 event_type="workflow.error",
                 details={"error_type": type(exc).__name__},
             )
+            snapshot = self._graph.get_state(self._config(thread_id))
+            state = dict(snapshot.values)
+            if state:
+                # Invalid/tampered approval data fails inside the interrupt
+                # node.  Its checkpoint must remain AWAITING_APPROVAL so a
+                # valid exact decision can still be submitted later.
+                waiting_for_decision = (
+                    state.get("status") == RunStatus.AWAITING_APPROVAL
+                    and not state.get("approval_decision")
+                )
+                if snapshot.next and not waiting_for_decision:
+                    errors = list(state.get("errors", []))
+                    errors.append(
+                        RunError(
+                            node="workflow",
+                            code=RecoverableRunFailure.code,
+                            message=(
+                                "Workflow stopped after a durable checkpoint; "
+                                "continuing the same run is safe."
+                            ),
+                        )
+                    )
+                    state["errors"] = errors
+                    self._runs.save_state(run_id, to_jsonable(state))
+                    raise RecoverableRunFailure(
+                        "Workflow was interrupted after a durable checkpoint. "
+                        "Retrying this run is safe.",
+                        run_id=run_id,
+                    ) from exc
+                self._runs.save_state(run_id, to_jsonable(state))
             raise
 
         snapshot = self._graph.get_state(self._config(thread_id))
-        self._runs.save_state(run_id, to_jsonable(dict(snapshot.values)))
+        state = dict(snapshot.values)
+        # Recovery errors are projection-level history. The graph can finish
+        # from its pre-error checkpoint, so merge that history back after a
+        # successful resume instead of silently erasing it.
+        projection = self._runs.get(run_id)
+        previous_errors = projection.state.get("errors", []) if projection else []
+        if previous_errors:
+            current_errors = [to_jsonable(error) for error in state.get("errors", [])]
+            known = {
+                (error.get("node"), error.get("code"), error.get("message"))
+                for error in current_errors
+            }
+            current_errors.extend(
+                error
+                for error in previous_errors
+                if (error.get("node"), error.get("code"), error.get("message"))
+                not in known
+            )
+            state["errors"] = current_errors
+        self._runs.save_state(run_id, to_jsonable(state))
 
     @staticmethod
     def _redacted_details(payload: object) -> dict:

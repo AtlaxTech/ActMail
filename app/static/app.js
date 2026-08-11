@@ -4,7 +4,9 @@ const appState = {
   emails: [],
   selectedEmail: null,
   run: null,
+  memories: [],
   busy: false,
+  failureArmed: false,
 };
 
 const workspace = document.querySelector("#workspace");
@@ -30,6 +32,18 @@ function formatDate(value) {
 
 function labelize(value) {
   return String(value || "unknown").replaceAll("_", " ");
+}
+
+function formatCompactValue(value) {
+  if (Array.isArray(value)) {
+    return value.map((item) => (
+      item && typeof item === "object"
+        ? Object.values(item).join(" → ")
+        : String(item)
+    )).join(", ");
+  }
+  if (value && typeof value === "object") return JSON.stringify(value);
+  return String(value);
 }
 
 function showToast(message) {
@@ -78,8 +92,12 @@ function makeSection(title, description, status) {
 }
 
 async function loadInbox() {
-  const payload = await api("/api/emails");
-  appState.emails = payload.emails;
+  const [inboxPayload, memoryPayload] = await Promise.all([
+    api("/api/emails"),
+    api("/api/memories"),
+  ]);
+  appState.emails = inboxPayload.emails;
+  appState.memories = memoryPayload.memories;
   emailCount.textContent = String(appState.emails.length);
   renderInbox();
   const preferred = appState.emails.find((email) => email.id === "email-alpha-review") || appState.emails[0];
@@ -94,7 +112,7 @@ function renderInbox() {
     button.dataset.emailId = email.id;
     button.setAttribute("aria-current", String(appState.selectedEmail?.id === email.id));
     button.append(element("span", "email-subject", email.subject));
-    button.append(element("span", "email-preview", `${email.sender} · ${formatDate(email.received_at)}`));
+    button.append(element("span", "email-preview", `${email.unread ? "Unread · " : ""}${email.sender} · ${formatDate(email.received_at)}`));
     button.addEventListener("click", () => selectEmail(email.id));
     emailList.append(button);
   }
@@ -197,6 +215,10 @@ function renderAnalysis(analysis, status) {
   appendLabeledValue(grid, "Confidence", `${Math.round(analysis.confidence * 100)}%`);
   appendLabeledValue(grid, "Summary", analysis.summary, "analysis-item wide");
   appendLabeledValue(grid, "Uncertainty", analysis.uncertainties?.join(" · ") || "None declared");
+  appendLabeledValue(grid, "People", analysis.entities?.people?.join(", ") || "None extracted");
+  appendLabeledValue(grid, "Project", analysis.entities?.project || "None extracted");
+  appendLabeledValue(grid, "Deadline", analysis.entities?.deadline || "None extracted");
+  appendLabeledValue(grid, "Meeting window", analysis.entities?.meeting_window || "None extracted");
   section.append(grid);
   return section;
 }
@@ -229,9 +251,23 @@ function renderPlan(plan, results) {
       element("span", "status-label", labelize(result?.status || "pending")),
     );
     item.append(top);
-    item.append(element("span", "tool-name", action.tool_args.tool));
+    item.append(element("span", "tool-name", `${action.tool_args.tool} · ${labelize(action.authoritative_risk)} risk · ${action.approval_required ? "approval required" : "automatic"}`));
     item.append(element("p", "action-rationale", action.rationale));
     if (result?.error_code) item.append(element("p", "action-rationale", `${result.error_code} · retryable ${result.retryable ? "yes" : "no"}`));
+    if (result?.attempt > 0) item.append(element("p", "action-rationale", `${result.attempt} attempt${result.attempt === 1 ? "" : "s"}${result.deduplicated ? " · existing receipt recovered" : ""}`));
+    if (result?.receipt) {
+      const receipt = element("div", "action-receipt");
+      receipt.append(element("span", "meta-label", "Verified receipt"));
+      for (const [key, value] of Object.entries(result.receipt)) {
+        const row = element("div", "receipt-row");
+        row.append(
+          element("span", "receipt-key", labelize(key)),
+          element("span", "receipt-value", formatCompactValue(value)),
+        );
+        receipt.append(row);
+      }
+      item.append(receipt);
+    }
     list.append(item);
   }
   if (!plan.actions.length) list.append(element("li", "muted-copy", "No write action proposed."));
@@ -281,10 +317,11 @@ function renderApproval(run) {
     section.append(element("p", "decision-note", `Decision: ${labelize(run.state.approval_decision.decision)} · ${formatDate(run.state.approval_decision.decided_at)}`));
   }
 
-  if (["partial", "failed"].includes(run.status)) {
+  if (["executing_approved", "partial", "failed"].includes(run.status)) {
     const retryable = (run.state.action_results || []).some((result) => result.status === "failed" && result.retryable);
-    if (retryable) {
-      const retry = element("button", "action-button", "Retry failed action only");
+    const checkpointPending = run.status === "executing_approved";
+    if (retryable || checkpointPending) {
+      const retry = element("button", "action-button", checkpointPending ? "Resume from checkpoint" : "Retry failed action only");
       retry.type = "button";
       retry.addEventListener("click", retryRun);
       section.append(retry);
@@ -307,11 +344,22 @@ async function submitDecision(decision) {
       }),
     });
     appState.run = payload.run;
+    if (decision === "approve" && appState.failureArmed) {
+      appState.failureArmed = false;
+      const failureButton = document.querySelector("#simulate-failure");
+      failureButton.disabled = true;
+      failureButton.textContent = "Failure scenario used";
+    }
     showToast(decision === "approve" ? "Exact actions approved and verified." : "Actions rejected. No high-risk write ran.");
     renderWorkspace();
   } catch (error) {
     showToast(`${error.code || "ERROR"}: ${error.message}`);
-    setDecisionButtonsDisabled(false);
+    if (error.runId) {
+      appState.run = (await api(`/api/runs/${encodeURIComponent(error.runId)}`)).run;
+      renderWorkspace();
+    } else {
+      setDecisionButtonsDisabled(false);
+    }
   } finally {
     appState.busy = false;
   }
@@ -325,7 +373,7 @@ async function retryRun() {
   try {
     const payload = await api(`/api/runs/${encodeURIComponent(appState.run.run_id)}/retry`, { method: "POST" });
     appState.run = payload.run;
-    showToast("Only retryable failed actions were retried.");
+    showToast("The run resumed safely without repeating completed writes.");
     renderWorkspace();
   } catch (error) {
     showToast(`${error.code || "ERROR"}: ${error.message}`);
@@ -386,14 +434,29 @@ function renderMemoryForm() {
     const content = input.value.trim();
     if (!content) return;
     try {
-      await api("/api/memories", { method: "POST", body: JSON.stringify({ content }) });
+      const payload = await api("/api/memories", { method: "POST", body: JSON.stringify({ content }) });
+      const existing = appState.memories.findIndex((item) => item.memory_id === payload.memory.memory_id);
+      if (existing >= 0) appState.memories[existing] = payload.memory;
+      else appState.memories.push(payload.memory);
       input.value = "";
       showToast("Preference saved. Replaying the same request will not duplicate it.");
+      renderWorkspace();
     } catch (error) {
       showToast(`${error.code || "ERROR"}: ${error.message}`);
     }
   });
   section.append(form);
+  const list = element("ul", "memory-list");
+  for (const memory of appState.memories) {
+    const item = element("li", "memory-item");
+    item.append(
+      element("span", "memory-content", memory.content),
+      element("span", "memory-source", `User confirmed · ${formatDate(memory.confirmed_at)}`),
+    );
+    list.append(item);
+  }
+  if (!appState.memories.length) list.append(element("li", "muted-copy", "No confirmed preferences."));
+  section.append(list);
   return section;
 }
 
@@ -411,13 +474,33 @@ document.querySelector("#reset-demo").addEventListener("click", async () => {
   appState.busy = true;
   try {
     await api("/api/demo/reset", { method: "POST" });
+    appState.memories = (await api("/api/memories")).memories;
     appState.run = null;
+    appState.failureArmed = false;
+    const failureButton = document.querySelector("#simulate-failure");
+    failureButton.disabled = false;
+    failureButton.textContent = "Fail next calendar write";
     showToast("Demo state reset. Fixture emails and confirmed defaults restored.");
-    renderWorkspace();
   } catch (error) {
     showToast(`${error.code || "ERROR"}: ${error.message}`);
   } finally {
     appState.busy = false;
+    renderWorkspace();
+  }
+});
+
+document.querySelector("#simulate-failure").addEventListener("click", async (event) => {
+  if (appState.busy || appState.failureArmed) return;
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    await api("/api/demo/fail-next-calendar", { method: "POST" });
+    appState.failureArmed = true;
+    button.textContent = "Calendar failure armed";
+    showToast("Demo armed: the next calendar write will pause as a retryable failure.");
+  } catch (error) {
+    button.disabled = false;
+    showToast(`${error.code || "ERROR"}: ${error.message}`);
   }
 });
 

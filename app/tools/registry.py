@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import uuid
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Callable
 
 from app.domain.enums import ActionStatus, RiskLevel, ToolName
@@ -21,7 +23,13 @@ from app.tools.reliability import (
     FailureInjector,
     InMemoryExecutionJournal,
     RetryPolicy,
+    ToolArgsInvalid,
     ToolExecutionError,
+)
+
+
+_EMAIL_PATTERN = re.compile(
+    r"^[^@\s\x00-\x1f\x7f]+@[^@\s\x00-\x1f\x7f]+\.[^@\s\x00-\x1f\x7f]+$"
 )
 
 
@@ -176,6 +184,7 @@ class ToolRegistry:
                 canonical_args=canonical_args,
             )
             try:
+                self._validate_execution_args(tool, args)
                 self._failure_injector.before(tool)
                 receipt = spec.executor(args, idempotency_key)
                 self._failure_injector.after(tool)
@@ -204,6 +213,78 @@ class ToolRegistry:
                 )
             succeeded = self._journal.succeed(idempotency_key, receipt)
             return self._success_result(action, succeeded)
+
+    @classmethod
+    def _validate_execution_args(cls, tool: ToolName, args: dict) -> None:
+        """Final semantic guard immediately before the adapter boundary.
+
+        Pydantic proves the payload has the expected fields and basic types.
+        This guard proves values are meaningful enough to execute: header
+        fields cannot contain control characters and calendar intervals must
+        be timezone-aware with end strictly after start.
+        """
+        if tool in {ToolName.MAIL_SAVE_DRAFT, ToolName.MAIL_SEND}:
+            recipients = args["to"]
+            if any(
+                len(address) > 254 or not _EMAIL_PATTERN.fullmatch(address)
+                for address in recipients
+            ):
+                raise ToolArgsInvalid("recipient must be a valid email address")
+            cls._require_text(args["subject"], "subject", max_length=200)
+            if cls._has_control_characters(args["subject"]):
+                raise ToolArgsInvalid("subject cannot contain control characters")
+            cls._require_text(args["body"], "body", max_length=5000)
+            if cls._has_control_characters(args["body"], allow_line_breaks=True):
+                raise ToolArgsInvalid("body contains unsupported control characters")
+
+        if tool == ToolName.CALENDAR_CREATE_EVENT:
+            cls._require_text(args["title"], "title", max_length=200)
+            if cls._has_control_characters(args["title"]):
+                raise ToolArgsInvalid("title cannot contain control characters")
+            start = cls._parse_aware_datetime(args["start"], "start")
+            end = cls._parse_aware_datetime(args["end"], "end")
+            if end <= start:
+                raise ToolArgsInvalid("calendar end must be after start")
+            for participant in args["participants"]:
+                cls._require_text(participant, "participant", max_length=200)
+                if cls._has_control_characters(participant):
+                    raise ToolArgsInvalid(
+                        "participant cannot contain control characters"
+                    )
+
+        if tool == ToolName.TASK_CREATE:
+            cls._require_text(args["title"], "title", max_length=200)
+            if cls._has_control_characters(args["title"]):
+                raise ToolArgsInvalid("title cannot contain control characters")
+
+    @staticmethod
+    def _require_text(value: str, field: str, *, max_length: int) -> None:
+        if not value.strip() or len(value) > max_length:
+            raise ToolArgsInvalid(
+                f"{field} must contain 1 to {max_length} characters"
+            )
+
+    @staticmethod
+    def _has_control_characters(
+        value: str,
+        *,
+        allow_line_breaks: bool = False,
+    ) -> bool:
+        allowed = {"\t", "\n", "\r"} if allow_line_breaks else set()
+        return any(
+            (ord(char) < 32 or ord(char) == 127) and char not in allowed
+            for char in value
+        )
+
+    @staticmethod
+    def _parse_aware_datetime(value: str, field: str) -> datetime:
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ToolArgsInvalid(f"{field} must be an ISO-8601 datetime") from exc
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            raise ToolArgsInvalid(f"{field} must include a timezone")
+        return parsed
 
     def awaiting_result(self, run_id: str, action: PlannedAction) -> ActionResult:
         return ActionResult(

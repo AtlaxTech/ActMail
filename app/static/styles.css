@@ -215,6 +215,11 @@ h3 {
   margin-bottom: 0;
 }
 
+.demo-controls {
+  display: grid;
+  gap: var(--spacing-6);
+}
+
 .quiet-button,
 .action-button {
   background: var(--color-pure-white);
@@ -443,6 +448,30 @@ h3 {
   padding-bottom: var(--spacing-16);
 }
 
+.action-receipt {
+  background: var(--color-sidebar-mist);
+  border-radius: var(--radius);
+  display: grid;
+  gap: 3px;
+  margin-top: var(--spacing-10);
+  padding: var(--spacing-10);
+}
+
+.receipt-row {
+  display: grid;
+  font-size: 12px;
+  gap: var(--spacing-6);
+  grid-template-columns: 96px minmax(0, 1fr);
+}
+
+.receipt-key {
+  color: var(--color-mid-ash);
+}
+
+.receipt-value {
+  overflow-wrap: anywhere;
+}
+
 .approval-card {
   border-color: #00000033;
 }
@@ -509,6 +538,30 @@ h3 {
   display: grid;
   gap: var(--spacing-10);
   grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.memory-list {
+  display: grid;
+  gap: var(--spacing-6);
+  list-style: none;
+  margin: var(--spacing-16) 0 0;
+  padding: 0;
+}
+
+.memory-item {
+  border-top: 1px solid var(--color-hairline);
+  display: grid;
+  gap: 2px;
+  padding-top: var(--spacing-10);
+}
+
+.memory-content {
+  font-size: var(--text-caption);
+}
+
+.memory-source {
+  color: var(--color-hollow);
+  font-size: 12px;
 }
 
 .memory-form input {
@@ -613,6 +666,10 @@ h3 {
   }
 
   .payload-row {
+    grid-template-columns: 1fr;
+  }
+
+  .receipt-row {
     grid-template-columns: 1fr;
   }
 

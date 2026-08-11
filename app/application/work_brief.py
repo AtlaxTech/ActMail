@@ -46,6 +46,100 @@ _STAGES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
 
 _RISKY_TOOLS = {"mail.send", "calendar.create_event"}
 
+_MISSION_SPECS: tuple[dict[str, Any], ...] = (
+    {
+        "mission_id": "mission-project-alpha",
+        "number": "01",
+        "title": "Land the Project Alpha review",
+        "eyebrow": "Delivery commitment",
+        "objective": (
+            "Turn three related threads into one review commitment before the "
+            "Friday milestone."
+        ),
+        "email_ids": (
+            "email-alpha-review",
+            "email-alpha-results",
+            "email-alpha-milestone",
+        ),
+        "highlights": (
+            "184 integration checks passed",
+            "30-minute slot grounded in preferences",
+            "Reply and calendar write held for exact approval",
+        ),
+    },
+    {
+        "mission_id": "mission-acme-msa",
+        "number": "02",
+        "title": "Unblock the Acme agreement",
+        "eyebrow": "Evidence-protected decision",
+        "objective": (
+            "Combine Legal, Procurement, and Finance context without inventing a "
+            "liability limit."
+        ),
+        "email_ids": (
+            "email-contract-review",
+            "email-procurement-context",
+            "email-finance-context",
+        ),
+        "highlights": (
+            "Budget and security reviews are complete",
+            "Thursday signature deadline detected",
+            "Legal recommendation blocked until evidence exists",
+        ),
+    },
+    {
+        "mission_id": "mission-operations",
+        "number": "03",
+        "title": "Keep operations on autopilot",
+        "eyebrow": "Zero-touch operations",
+        "objective": (
+            "Absorb policy, staffing, and release notifications while surfacing only "
+            "real exceptions."
+        ),
+        "email_ids": (
+            "email-hr-policy",
+            "email-team-digest",
+            "email-release-notice",
+        ),
+        "highlights": (
+            "Policy change summarized",
+            "Coverage checked with no exceptions",
+            "Release health verified green",
+        ),
+    },
+    {
+        "mission_id": "mission-intelligence",
+        "number": "04",
+        "title": "Learn the market without reading it",
+        "eyebrow": "AI intelligence brief",
+        "objective": (
+            "Compress newsletters, competitor signals, and customer demand into one "
+            "decision-ready brief."
+        ),
+        "email_ids": (
+            "email-newsletter",
+            "email-competitor-brief",
+            "email-customer-pulse",
+        ),
+        "highlights": (
+            "Three sources compressed into one brief",
+            "Evidence and recovery remain category gaps",
+            "Customer demand favors exception-first workflows",
+        ),
+    },
+)
+
+_MISSION_SEVERITY = {
+    PacketCategory.NEEDS_RECOVERY.value: 6,
+    PacketCategory.READY_FOR_APPROVAL.value: 5,
+    PacketCategory.BLOCKED_BY_EVIDENCE.value: 4,
+    PacketCategory.PREPARING.value: 3,
+    PacketCategory.COMPLETED.value: 2,
+    PacketCategory.REJECTED.value: 2,
+    PacketCategory.PREPARED_AUTOMATICALLY.value: 1,
+    PacketCategory.FYI_ONLY.value: 1,
+}
+
 
 def build_work_brief(
     *,
@@ -56,11 +150,14 @@ def build_work_brief(
         build_action_packet(email=email, run=runs_by_email.get(email["id"]))
         for email in emails
     ]
-    metrics = _build_metrics(packets)
+    missions = _build_missions(packets)
+    metrics = _build_metrics(packets, missions)
     return {
         "brief_id": "actmail-demo-brief",
         "generated_at": datetime.now(UTC).isoformat(),
         "metrics": metrics,
+        "missions": missions,
+        "commitments": _build_commitments(missions),
         "packets": packets,
     }
 
@@ -296,7 +393,141 @@ def _empty_run_map() -> list[dict[str, Any]]:
     ]
 
 
-def _build_metrics(packets: list[dict[str, Any]]) -> dict[str, int]:
+def _build_missions(packets: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Compile independent email runs into outcome-oriented review units.
+
+    Mission compilation is a read-only projection. Every packet keeps its own
+    run, evidence, approval scope, and receipts; grouping can therefore reduce
+    review effort without widening authority or replaying side effects.
+    """
+    by_email = {packet["email"]["id"]: packet for packet in packets}
+    missions: list[dict[str, Any]] = []
+    for spec in _MISSION_SPECS:
+        members = [
+            by_email[email_id]
+            for email_id in spec["email_ids"]
+            if email_id in by_email
+        ]
+        if not members:
+            continue
+        primary = max(
+            members,
+            key=lambda packet: _MISSION_SEVERITY.get(packet["category"], 0),
+        )
+        category = primary["category"]
+        action_count = sum(len(packet["actions"]) for packet in members)
+        safe_completed = sum(
+            not action["approval_required"] and action["status"] == "succeeded"
+            for packet in members
+            for action in packet["actions"]
+        )
+        writes_waiting = sum(
+            action["approval_required"] and action["status"] == "awaiting_approval"
+            for packet in members
+            for action in packet["actions"]
+        )
+        missions.append(
+            {
+                **{key: value for key, value in spec.items() if key != "email_ids"},
+                "category": category,
+                "status_label": _mission_status_label(category),
+                "outcome": _mission_outcome(category, primary),
+                "needs_user_action": category in {
+                    item.value for item in _ATTENTION_CATEGORIES
+                },
+                "primary_action": primary["primary_action"],
+                "primary_email_id": primary["email"]["id"],
+                "packet_ids": [packet["email"]["id"] for packet in members],
+                "email_count": len(members),
+                "prepared_count": sum(
+                    packet["category"] != PacketCategory.PREPARING.value
+                    for packet in members
+                ),
+                "safe_steps_completed": safe_completed,
+                "writes_waiting": writes_waiting,
+                "action_count": action_count,
+                "evidence_count": sum(len(packet["evidence"]) for packet in members),
+                "senders": list(dict.fromkeys(
+                    packet["email"]["sender"] for packet in members
+                )),
+            }
+        )
+    return missions
+
+
+def _mission_status_label(category: str) -> str:
+    return {
+        PacketCategory.NEEDS_RECOVERY.value: "Recover",
+        PacketCategory.READY_FOR_APPROVAL.value: "Decide",
+        PacketCategory.BLOCKED_BY_EVIDENCE.value: "Protected",
+        PacketCategory.PREPARING.value: "Preparing",
+        PacketCategory.COMPLETED.value: "Complete",
+        PacketCategory.REJECTED.value: "Declined",
+    }.get(category, "Auto-handled")
+
+
+def _mission_outcome(category: str, primary: dict[str, Any]) -> str:
+    if category == PacketCategory.READY_FOR_APPROVAL.value:
+        return (
+            "ActMail read the threads, retrieved context, found a slot, and drafted "
+            "the reply. Review the two exact external writes."
+        )
+    if category == PacketCategory.NEEDS_RECOVERY.value:
+        return (
+            "Completed work is preserved. Recover the single failed calendar write "
+            "without resending the email."
+        )
+    if category == PacketCategory.BLOCKED_BY_EVIDENCE.value:
+        return (
+            "ActMail consolidated the commercial context and stopped before making "
+            "an unsupported legal recommendation."
+        )
+    if category == PacketCategory.COMPLETED.value:
+        return (
+            "The commitment is complete. Every external effect is matched to the "
+            "approved payload and a verifiable receipt."
+        )
+    if category == PacketCategory.REJECTED.value:
+        return (
+            "The exact external writes were declined; safe preparation remains "
+            "available and nothing was sent."
+        )
+    if category == PacketCategory.PREPARING.value:
+        return "ActMail is compiling related messages into one governed outcome."
+    return (
+        f"{len(primary.get('analysis') or {}) and 'ActMail understood and filed this work' or 'This work was handled'} "
+        "with no user operation required."
+    )
+
+
+def _build_commitments(missions: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    commitments = []
+    for mission in missions:
+        status = mission["status_label"]
+        detail = {
+            "Decide": "2 exact writes awaiting review",
+            "Recover": "1 failed write can be retried safely",
+            "Protected": "Missing legal evidence; no recommendation made",
+            "Complete": "External effects verified by receipts",
+            "Declined": "No external write executed",
+            "Preparing": "Building a grounded action packet",
+            "Auto-handled": "No exception detected",
+        }[status]
+        commitments.append(
+            {
+                "mission_id": mission["mission_id"],
+                "title": mission["title"],
+                "status": status,
+                "detail": detail,
+                "source_count": mission["email_count"],
+            }
+        )
+    return commitments
+
+
+def _build_metrics(
+    packets: list[dict[str, Any]], missions: list[dict[str, Any]]
+) -> dict[str, int]:
     actions = [action for packet in packets for action in packet["actions"]]
     approved_run_ids = {
         packet["run_id"]
@@ -309,21 +540,47 @@ def _build_metrics(packets: list[dict[str, Any]]) -> dict[str, int]:
         for action in packet["actions"]
         if action["approval_required"] and action["status"] == "succeeded"
     ]
+    attention_count = sum(
+        packet["category"] in {category.value for category in _ATTENTION_CATEGORIES}
+        for packet in packets
+    )
+    no_touch_count = sum(
+        packet["category"]
+        in {
+            PacketCategory.FYI_ONLY.value,
+            PacketCategory.PREPARED_AUTOMATICALLY.value,
+            PacketCategory.COMPLETED.value,
+        }
+        for packet in packets
+    )
+    review_minutes = max(
+        5,
+        attention_count * 10
+        + len(missions) * 2
+        + sum(
+            packet["category"] == PacketCategory.BLOCKED_BY_EVIDENCE.value
+            for packet in packets
+        )
+        * 2,
+    )
     return {
         "email_count": len(packets),
-        "attention_count": sum(
-            packet["category"] in {category.value for category in _ATTENTION_CATEGORIES}
-            for packet in packets
-        ),
-        "no_touch_count": sum(
-            packet["category"]
+        "mission_count": len(missions),
+        "attention_count": attention_count,
+        "decision_count": sum(
+            mission["category"]
             in {
-                PacketCategory.FYI_ONLY.value,
-                PacketCategory.PREPARED_AUTOMATICALLY.value,
-                PacketCategory.COMPLETED.value,
+                PacketCategory.READY_FOR_APPROVAL.value,
+                PacketCategory.NEEDS_RECOVERY.value,
             }
-            for packet in packets
+            for mission in missions
         ),
+        "no_touch_count": no_touch_count,
+        "automation_rate": round(no_touch_count / len(packets) * 100)
+        if packets
+        else 0,
+        "estimated_review_minutes": review_minutes,
+        "reclaimed_minutes": max(0, len(packets) * 20 - review_minutes),
         "evidence_protected_count": sum(
             packet["category"] == PacketCategory.BLOCKED_BY_EVIDENCE.value
             for packet in packets

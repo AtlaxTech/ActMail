@@ -7,12 +7,14 @@ from pathlib import Path
 
 from langgraph.checkpoint.sqlite import SqliteSaver
 
+from app.application.mailbox import MailboxService
 from app.application.service import ActMailService
-from app.model.fake import FakeModel
+from app.model.byok import ByokAIProvider, ConfiguredModelProvider
 from app.model.gateway import ModelGateway
 from app.persistence.approval import ApprovalRepository
 from app.persistence.execution import SqliteExecutionJournal, SqliteMockToolStore
 from app.persistence.fixtures import FixtureEmailRepository
+from app.persistence.mailbox import MailboxRepository
 from app.persistence.runs import RunRepository
 from app.retrieval.embeddings import FakeEmbedding
 from app.retrieval.knowledge import KnowledgeStore
@@ -52,6 +54,7 @@ class AppContainer:
         self.runs = RunRepository(business_db)
         self.approvals = ApprovalRepository(business_db)
         self.memories = SqliteMemoryStore(business_db)
+        self.mailbox_repository = MailboxRepository(business_db)
         self.execution_journal = SqliteExecutionJournal(tools_db)
         self.tool_store = SqliteMockToolStore(tools_db)
         self.failure_injector = failure_injector or FailureInjector()
@@ -68,7 +71,9 @@ class AppContainer:
             table_name="actmail_knowledge",
         )
         self.knowledge.ingest_dir()
-        self.gateway = ModelGateway(FakeModel())
+        self.gateway = ModelGateway(
+            ConfiguredModelProvider(self.mailbox_repository)
+        )
 
         self._checkpoint_conn = sqlite3.connect(
             checkpoint_db,
@@ -96,6 +101,15 @@ class AppContainer:
             registry=self.registry,
             approval_repository=self.approvals,
         )
+        self.mailbox = MailboxService(
+            repository=self.mailbox_repository,
+            email_repository=self.emails,
+            work_service=self.service,
+            knowledge_store=self.knowledge,
+            memory_store=self.memories,
+            tool_store=self.tool_store,
+            ai_provider=ByokAIProvider(),
+        )
 
     def reset_demo(self) -> None:
         self.runs.reset()
@@ -106,6 +120,7 @@ class AppContainer:
         self.failure_injector.clear()
         self._reset_checkpoints()
         self._seed_demo_memories()
+        self.mailbox.reset()
 
     def _seed_demo_memories(self) -> None:
         for content in DEFAULT_MEMORIES:

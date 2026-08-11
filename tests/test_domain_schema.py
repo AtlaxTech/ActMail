@@ -23,16 +23,24 @@ FIXTURES = Path(__file__).resolve().parent.parent / "data" / "fixtures" / "email
 # --- fixtures load -------------------------------------------------------
 
 def test_seed_emails_load_into_schema():
-    """All 4 seed emails must parse into the Email model (FR-1, PRD §5)."""
+    """The 12-message mission demo must parse at the email trust boundary."""
     data = json.loads(FIXTURES.read_text())
     emails = [Email(**e) for e in data["emails"]]
-    assert len(emails) == 4
+    assert len(emails) == 12
     ids = {e.id for e in emails}
     assert ids == {
         "email-alpha-review",
+        "email-alpha-results",
+        "email-alpha-milestone",
         "email-hr-policy",
         "email-contract-review",
+        "email-procurement-context",
+        "email-finance-context",
         "email-newsletter",
+        "email-team-digest",
+        "email-release-notice",
+        "email-competitor-brief",
+        "email-customer-pulse",
     }
 
 

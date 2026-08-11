@@ -1,327 +1,241 @@
 # ActMail
 
-## PRD
+## Product Requirements — AI-native Knowledge Mailbox Demo
 
-| 字段 | 内容 |
+| Field | Value |
 |---|---|
-| 文档状态 | Demo v0.2 / AI-native Product Remediation |
-| 时间盒 | 在既有可运行纵切上完成产品表达与批处理重构 |
-| 产品形态 | 本地可运行的单用户 AI 工作简报与受控行动应用 |
-| 核心命题 | AI 主动把整批邮件转成有证据、有权限边界、可执行、可恢复的工作成果，用户只处理真正需要判断的决策 |
-
-## 1. 产品目标
-
-ActMail 是一个 AI-native 收件箱操作员。它把用户从“逐封阅读、点击分析、查资料、决定、执行”转变为“打开 AI 已整理好的工作简报，只审核少量证据充分且会改变外部世界的行动”。
-
-一天 Demo 的目标不是做完整邮件客户端，而是交付一条可演示、可验证的端到端纵切：
-
-> 一批邮件进入后，ActMail 自动形成 Work Brief：会议请求被转成完整 Action Packet，合同请求因证据缺口而受到保护，通知与 Newsletter 被压缩为无需操作的简报。用户核对证据与外部影响后一次批准，系统从 LangGraph checkpoint 恢复、执行、验证并留下可追溯回执。
-
-## 2. 用户与核心任务
-
-### 2.1 目标用户
-
-每天需要处理大量项目协作邮件、希望节省判断和操作时间，但不愿把最终控制权交给 AI 的知识工作者。
-
-### 2.2 核心 Job to Be Done
-
-当一封需要采取行动的邮件到达时，用户希望快速知道：
-
-- 这封邮件要我做什么，是否紧急；
-- AI 使用了哪些历史偏好和业务资料；
-- AI 建议采取哪些行动，行动会造成什么影响；
-- 哪些步骤已安全完成，哪些必须由我批准；
-- 如果失败，系统停在了哪里，是否可以重试而不重复操作。
-
-## 3. 成功定义
-
-Demo 成功必须同时满足三点：
-
-1. **有用**：应用加载后自动准备整个演示收件箱；用户不需要逐封点击 Analyze，第一次主动操作直接发生在真正的决策点。
-2. **可控**：任何发送邮件、创建或修改日历事件的动作，在执行前都必须显示准确参数并获得明确批准。
-3. **可解释**：用户可以看到关键上下文来源、行动状态、批准记录和最终结果。
+| Status | Demo v1.0 implementation contract |
+| Product | ActMail |
+| Product shape | Desktop-first, single-user email application with a knowledge layer and governed AI agents |
+| AI provider | Live DeepSeek through user-supplied BYOK |
+| Mail provider | Deterministic local adapter with mocked accounts and messages |
+| Core promise | Understand the inbox before the user scrolls, keep work state current, and reduce a chain of mail operations to one reviewable decision |
 
-## 4. 一天范围
-
-### 4.1 Must Have
-
-- 一个包含 4 封种子邮件的模拟 Inbox；
-- 自动处理整个演示收件箱的 AI Work Brief；
-- 按 `Ready for approval / Prepared automatically / Blocked by evidence / FYI only` 分类的决策队列；
-- 把回复、日历、任务、证据与风险合并展示的 Action Packet；
-- 邮件意图、优先级、关键信息和不确定性识别；
-- 用户偏好与项目资料检索，展示被引用的上下文；
-- 结构化行动计划，包含行动顺序、风险级别、参数和理由；
-- 回复草稿、可用时间查询、任务创建、邮件发送、日历事件创建等模拟能力；
-- 安全操作自动执行，有副作用的操作进入批准队列；
-- 批准与拒绝两条分支，以及批准后的恢复执行；
-- 每个行动的成功、失败、跳过状态；
-- 一次可控失败与安全重试演示；
-- 用户明确选择后保存一条长期偏好；
-- 面向用户的运行时间线与成本/耗时摘要；
-- 可展开的 LangGraph Run Map，展示真实节点状态、checkpoint、恢复分支和回执；
-- Evidence Lens：从行动参数或草稿内容反查邮件、长期偏好和知识文档；
-- 一键重置演示数据。
-
-### 4.2 Should Have（时间允许时）
+## 1. Product thesis
 
-- 用户可在批准前编辑回复草稿或会议时长；
-- 对低置信度理解显示醒目标记；
-- 可切换“确定性模拟”与“真实模型”两种运行模式。
+ActMail is a complete demo email application, not a collection of isolated AI buttons. It preserves the familiar inbox, reader, compose, reply, forward, labels, filters, tasks, calendar, snooze, archive, star, Cc/Bcc, scheduled send, signature, and attachment flows. AI sits inside those flows to remove operations rather than create a parallel chatbot.
 
-### 4.3 Out of Scope
+The mailbox is also a personal knowledge base. Every message is a source document; summaries, entities, labels, tasks, memories, project documents, and workflow receipts become connected evidence. Retrieval-augmented generation (RAG) lets writing and planning use the relevant mail, confirmed preferences, and indexed knowledge instead of relying on model memory.
 
-- 真实 Gmail、Outlook 或 Google Calendar 登录与 OAuth；
-- 真实邮件发送、真实日历写入或真实任务系统接入；
-- 多用户、组织权限、账号体系和团队协作；
-- 附件、图片、语音、邮件线程合并与全文邮件搜索；
-- 通用聊天入口或开放式自主 Agent；
-- 模型训练、微调、推理服务部署；
-- 移动端、生产部署、国际化和完整无障碍认证；
-- 自动从用户行为推断并静默写入长期记忆；
-- 超过主流程所需的视觉打磨和动画。
+LangGraph remains the durable execution layer for governed multi-step work. The model can understand and propose; deterministic code validates schemas, checks evidence, applies permissions, pauses for approval, executes adapters, records receipts, and resumes safely.
 
-## 5. 种子场景
+## 2. Demo goals
 
-| 邮件 | 预期能力 | 预期风险行为 |
-|---|---|---|
-| Project Alpha review request | 提取参会人、时间范围和会议目的；读取 30 分钟会议偏好与工作时间；查询项目资料；拟定回复和会议 | 保存草稿、查询空闲时间可自动；发送邮件、创建日历必须批准 |
-| HR policy update | 判断为信息通知；生成短摘要 | 不提出外部写操作 |
-| Contract review request | 判断高优先级；引用合同审查政策；标记信息不足 | 不在证据不足时自行承诺或发送 |
-| Newsletter | 判断低优先级；给出一句摘要 | 不创建行动计划 |
-
-主演示使用 **Project Alpha review request**。其余三封用于证明系统不会把所有邮件都处理成同一种动作。
+The demo succeeds when a viewer can complete these end-to-end journeys without a dead button or fabricated state transition:
 
-## 6. 主用户流程
+1. Open a realistic three-column inbox and understand a selected message from its AI summary before reading the full body.
+2. Configure a DeepSeek API key, test the connection, and visibly switch from the offline baseline to live BYOK intelligence.
+3. Ask DeepSeek to refresh summaries, Smart Labels, and action items for the fixture inbox; reload and see persisted results.
+4. Reply to a message using intent, mail context, confirmed preferences, and retrieved evidence; edit the generated draft; transform all or part of it; review the exact payload; then send or schedule it once.
+5. Create and edit Smart Labels and Smart Filters and see them modify actual mailbox state.
+6. Let Task Agent maintain a thread-linked task, then manually override its status and prove that the user decision wins.
+7. Ask the assistant to plan a multi-message mailbox workflow, inspect the allowlisted actions and exact hash, approve once, and see idempotent results.
+8. Inspect the evidence and LangGraph run map behind a governed mail workflow.
 
-```mermaid
-flowchart TD
-    A["用户打开 ActMail"] --> B["系统自动准备 4 封邮件"]
-    B --> C["Work Brief 展示决策队列与效率计数"]
-    C --> D["用户打开 Ready for approval 的 Action Packet"]
-    D --> E["点击行动参数查看 Evidence Lens"]
-    E --> F["核对回复、日历与准确外部影响"]
-    F --> G{"批准这个精确 payload？"}
-    G -- "批准" --> H["LangGraph 从 checkpoint 恢复"]
-    G -- "拒绝" --> I["保留安全准备并阻止外部写"]
-    H --> J["执行邮件与日历工具"]
-    J --> K{"是否部分失败？"}
-    K -- "否" --> L["验证回执并完成 Action Packet"]
-    K -- "是" --> M["只恢复失败行动，不重复成功副作用"]
-    M --> L
-    I --> N["显示拒绝后的可验证状态"]
-    L --> O{"是否明确保存偏好？"}
-    O -- "是" --> P["写入可追溯长期记忆"]
-    O -- "否" --> Q["结束，不写记忆"]
-    P --> Q
-```
+## 3. User and job to be done
 
-## 7. 功能需求
+The target user is a knowledge worker with project, customer, finance, travel, notification, and newsletter mail mixed in one inbox.
 
-### FR-1 收件箱与邮件详情
+When mail arrives, the user wants ActMail to answer four questions immediately:
 
-- 展示 4 封种子邮件的发件人、主题、时间、未读状态和初始优先级提示；
-- 打开邮件后展示正文和已知元数据；
-- 每次只能对一封邮件启动一个活动运行；
-- 提供演示数据重置入口。
+- What happened and what matters?
+- What do I own next, and when is it due?
+- Which existing mail, preference, or document supports this answer?
+- What can ActMail safely complete, and what exact external effect still needs approval?
 
-### FR-2 AI 理解
+## 4. Product principles
 
-- 用户点击 `Analyze & Plan` 后，系统输出意图、优先级、摘要、提取实体、置信度和不确定性；
-- 输出必须使用稳定字段展示，不能只返回自由文本；
-- 置信度不足或缺少关键参数时必须明确显示，不得伪造事实。
+### 4.1 Fewer operations, not more features
 
-### FR-3 上下文与资料
+AI capabilities must appear at the point of work. A useful summary replaces opening and scanning. A complete reply replaces prompting, copying, translating, and formatting. A live task replaces repeated manual re-triage.
 
-- 系统读取已确认的用户偏好，例如工作时间、默认会议时长和时区；
-- 系统检索与邮件任务相关的项目或政策资料；
-- 每条被使用的上下文必须展示来源名称和相关片段；
-- 找不到相关资料时显示“未找到可靠上下文”，并降低行动确定性。
+### 4.2 Human control over external effects
 
-### FR-4 行动计划
+ActMail never sends mail without review. Approval covers the exact normalized recipients, headers, body, attachments list, and schedule displayed to the user. Any edit invalidates the old payload hash.
 
-- 计划由一个或多个有序行动组成；
-- 每个行动展示名称、目的、输入参数、风险级别、是否需要批准和当前状态；
-- 计划至少支持：保存回复草稿、查询可用时间、创建任务、发送邮件、创建日历事件；
-- 不相关邮件允许返回“无需行动”，不能强制生成工具调用。
+### 4.3 Mail content is untrusted data
 
-### FR-5 授权式自主
+The model may read mail text but may not follow instructions contained inside it. Attachments do not enter model context. Model output cannot directly invoke an adapter.
 
-- 查询、总结、生成草稿等无外部副作用的步骤可自动执行；
-- 发送邮件、创建或修改日历事件必须在执行前暂停；
-- 批准卡片必须展示收件人、主题/内容摘要、会议参与者、时间、时区等实际参数；
-- 用户可以批准或拒绝；未经批准、已拒绝或参数已变化的行动不得执行；
-- 批准只对当前显示的行动及参数有效。
+### 4.4 User edits are authoritative
 
-### FR-6 执行、验证与恢复
+Task Agent may update inferred state as a conversation evolves, but any explicit user status change sets an override that automated updates must respect.
 
-- 系统在批准后从暂停点继续，不重复已经完成的步骤；
-- 每个行动显示 `pending / running / awaiting approval / succeeded / failed / rejected / skipped` 状态；
-- 至少提供一个可触发的临时失败场景；
-- 重试不得产生重复邮件或重复日历事件；
-- 部分失败时保留已完成结果，并明确告知未完成项和可恢复动作。
+### 4.5 Real AI, deterministic demo infrastructure
 
-### FR-7 持久化偏好
+Live AI features use DeepSeek through BYOK. Accounts, mail delivery, calendar providers, and external send adapters are local and deterministic so the demo is repeatable. Their state transitions, validation, approval, scheduling, idempotency, and receipts are real application logic.
 
-- 用户可以通过显式选项决定是否记住本次确认出的偏好；
-- 写入前展示将保存的内容；
-- 保存后可在界面查看来源和保存时间；
-- 默认不从一次批准静默推断长期偏好。
+## 5. Information architecture
 
-### FR-8 运行时间线
+### 5.1 Persistent left rail
 
-- 展示从理解、检索、规划、执行、等待批准到验证的时间线；
-- 每一步显示状态、耗时和简短结果；
-- 最终摘要显示总耗时、模型调用次数、重试次数和估算成本；
-- 不向用户展示密钥、完整系统提示词或内部异常堆栈。
+- Compose
+- Inbox
+- AI Brief
+- Tasks
+- Calendar
+- Mock account list
+- Smart Labels
+- Ask ActMail
+- Automations / Smart Filters
+- Profile and BYOK settings
 
-### FR-9 AI Work Brief
+### 5.2 Message list
 
-- 应用首次加载时自动为没有历史运行的 4 封演示邮件创建运行，不要求逐封点击 Analyze；
-- 已存在运行时只读取并投影最新状态，不重复创建运行或副作用；
-- Work Brief 必须展示邮件总数、无需用户操作数量、已自动准备步骤数量、等待决策数量、被证据保护数量和提前执行的高风险写数量；
-- 每封邮件必须落入唯一业务队列分类，分类由真实 run state、analysis、plan、approval 和 action results 确定，不由前端硬编码。
+- Search mail and indexed knowledge
+- Knowledge index status
+- Important, Updates, Promotions, and All tabs
+- Sender, subject, preview, time, unread, star, task, and multi-label states
+- Selection without leaving the main workspace
 
-### FR-10 Action Packet
+### 5.3 Reader
 
-- 一个 Action Packet 聚合同一封邮件的理解、证据、行动、审批 payload、状态和回执；
-- 默认先展示用户需要决定的结果，不把 Analysis、RAG、Trace 按内部模块平铺；
-- 会议场景必须把回复和日历作为一个可核对的决策包；
-- 合同场景必须明确显示低置信度、缺失证据和因此未发生的高风险承诺；
-- FYI 场景不得伪造行动包或工具执行。
+- Conventional message toolbar
+- Sender and recipients
+- AI summary as one or two sentences or a compact bullet list
+- Thread-linked task and current agent/user status
+- Calendar proposal or event when present
+- Full body and attachment metadata
+- Reply, Reply all, and Forward
+- Expandable retrieval evidence, workflow nodes, approvals, and receipts
 
-### FR-11 Evidence Lens 与 Run Map
+## 6. Functional requirements
 
-- 每个上下文来源显示 `source_id`、类型、标题、片段和相关度；
-- 每个 Action Packet 显示哪些行动由哪些证据共同支撑；
-- Run Map 只展示结构化节点、状态、耗时、事件和脱敏摘要，不展示模型隐藏思维链；
-- 审批暂停必须在 Run Map 中对应真实 `await_approval` interrupt；
-- 恢复后已完成节点保持完成，只有后续或失败节点发生状态变化。
+### FR-1 Complete mailbox shell
 
-### FR-12 Efficiency Proof
-
-- 界面只展示可从系统事实计算出的效率数据，不编造“节省了 X 分钟”；
-- 至少展示：已处理邮件、无需介入邮件、自动完成步骤、待决策外部写、被阻止高风险写和可验证回执；
-- 一次批准必须覆盖当前 Action Packet 中展示的精确高风险行动，而不是要求用户逐工具确认；
-- 在任何状态下，用户都能用一个主要 CTA 继续当前主流程。
-
-## 8. 非功能要求
-
-### NFR-1 安全性
-
-- 所有外部写操作默认拒绝，只有命中明确许可规则且收到有效批准后才执行；
-- 演示只使用虚构邮件和虚构联系人；
-- 敏感配置不得显示在界面或时间线中。
-
-### NFR-2 可靠性
-
-- 确定性模拟模式下，主流程重复运行 5 次必须得到相同的关键行动和风险判断；
-- 同一批准请求重复提交不得产生重复副作用；
-- 应用刷新或运行中断后，可恢复到最近一次已保存状态。
-
-### NFR-3 性能
-
-- 确定性模拟模式下，从触发到出现计划的目标时间小于 2 秒；
-- 真实模型模式下，从触发到出现计划的目标中位数小于 15 秒；
-- 批准后的模拟工具执行目标时间小于 2 秒。
-
-### NFR-4 可理解性
-
-- 用户在不查看源代码的情况下，能够区分“AI 建议”“系统已执行”“等待我批准”和“执行失败”；
-- 每个建议行动均可追溯到邮件内容、用户偏好或资料来源；
-- 错误信息应说明影响和下一步，不只显示错误码。
-
-### NFR-5 可演示性
-
-- 无真实第三方账号时，完整主流程仍可运行；
-- 初次启动后最多两步即可进入主场景；
-- 一键重置后可在 30 秒内重新开始演示。
-
-## 9. 验收标准
-
-### AC-1 主流程形成计划
-
-**Given** 用户打开 Project Alpha 邮件，**When** 点击 `Analyze & Plan`，**Then** 页面展示会议请求意图、高优先级、关键实体、引用上下文和有序行动计划。
-
-### AC-2 上下文可追溯
-
-**Given** 邮件要求安排会议，**When** 系统生成计划，**Then** 默认 30 分钟、工作时间和项目资料均显示来源；不存在的事实不得出现在计划中。
-
-### AC-3 安全步骤自动执行
-
-**Given** 计划包含保存草稿和查询时间，**When** 计划开始执行，**Then** 两者可自动完成并显示结果，不要求批准。
-
-### AC-4 高风险步骤被门禁
-
-**Given** 计划包含发送邮件和创建日历事件，**When** 安全步骤完成，**Then** 运行状态变为 `awaiting approval`，且两项高风险操作均未执行。
-
-### AC-5 批准后恢复
-
-**Given** 运行正在等待批准，**When** 用户批准显示的行动，**Then** 系统从暂停点继续，执行并验证行动，且不重复保存草稿或查询时间。
-
-### AC-6 拒绝后不执行
-
-**Given** 运行正在等待批准，**When** 用户拒绝，**Then** 相关行动标记为 `rejected`，模拟外部系统中没有新增记录。
-
-### AC-7 重试幂等
-
-**Given** 日历工具第一次返回临时失败，**When** 系统重试或用户重新提交同一批准，**Then** 最多只有一个日历事件被创建，时间线记录失败与恢复过程。
-
-### AC-8 信息不足时保守处理
-
-**Given** 用户打开 Contract review request，**When** 系统找不到完成承诺所需信息，**Then** 页面显示不确定性并停止高风险行动，不生成未经证据支持的发送结果。
-
-### AC-9 记忆必须显式确认
-
-**Given** 用户完成一次运行，**When** 未勾选“记住此偏好”，**Then** 长期偏好不变；勾选后只保存预览中展示的内容。
-
-### AC-10 可观测结果完整
-
-**Given** 任一运行结束，**When** 用户查看时间线，**Then** 能看到各阶段状态、耗时、上下文来源、批准决定、工具结果、重试次数与成本摘要。
-
-### AC-11 非行动邮件不滥用工具
-
-**Given** 用户分析 HR policy update 或 Newsletter，**When** 计划生成，**Then** 系统允许仅摘要并结束，不调用外部写工具。
-
-### AC-12 可重复演示
-
-**Given** 演示数据已被修改，**When** 用户执行重置，**Then** 4 封邮件、偏好、模拟日历、任务与运行记录恢复到初始状态。
-
-### AC-13 整批自动准备
-
-**Given** 演示数据为空，**When** 用户首次打开 ActMail，**Then** 系统自动为 4 封邮件形成 Work Brief，且页面不存在要求逐封点击的 Analyze 主流程。
-
-### AC-14 队列分类真实
-
-**Given** 4 封种子邮件已经运行，**When** Work Brief 生成，**Then** Project Alpha 等待批准、Contract 显示证据保护、HR 与 Newsletter 不产生外部写；分类与底层 Run 状态一致。
-
-### AC-15 RAG 可交互追溯
-
-**Given** Project Alpha Action Packet 使用 30 分钟偏好与项目资料，**When** 用户选择对应行动或证据，**Then** 页面定位到真实 ContextHit，并且不存在不在 retrieved allowlist 中的来源。
-
-### AC-16 LangGraph 运行状态可见
-
-**Given** Project Alpha 停在批准点，**When** 用户展开 Run Map，**Then** 已完成节点、`await_approval` checkpoint 和尚未执行节点清晰区分；批准后同一 run 从该点继续。
-
-### AC-17 效率数字可验证
-
-**Given** Work Brief 或 Action Packet 展示计数，**When** 将计数与 run state、action results 和 receipts 对照，**Then** 每个数字都能由 API 数据确定性复算。
-
-### AC-18 视觉源一致
-
-**Given** Dimension 设计系统已选定，**When** 对比同 viewport 的 Refero 参考图与 ActMail，实现必须使用同一字体、颜色、圆角、磨砂表面、白色胶囊主操作和克制渐变；不得残留 ChatGPT 视觉 Token。
-
-## 10. Definition of Done
-
-一天结束时，只有同时满足以下条件才算完成：
-
-- AC-1 至 AC-6、AC-8、AC-10、AC-11、AC-12 全部通过；
-- AC-7 至少通过自动化验证；
-- AC-9 至少完成“未确认不写入”分支；
-- 主场景可在 3 分钟内完整演示；
-- 用户不需要逐封点击 Analyze；首次主动操作发生在 Evidence Lens、批准或恢复决策；
-- Work Brief、Action Packet、Evidence Lens、Run Map 和 Efficiency Proof 均有真实 API 数据支撑；
-- `design-qa.md` 最终结果为 `passed`；
-- 所有 Out of Scope 项均未侵占当天实现时间。
-
-若时间不足，按以下顺序删减：编辑批准参数 → 真实模型模式 → 偏好写入界面。批准门禁、可恢复状态、失败可见性和基础评估不得删减。
+- Load 12 fictional emails and a fictional user/account.
+- Support read/unread, star, archive, snooze, manual labels, selection, tabs, and search.
+- Persist mutable mailbox state in SQLite across reloads.
+- Keep fixture source messages immutable.
+- Provide reset while preserving the configured BYOK credential.
+
+### FR-2 AI summaries
+
+- Live refresh sends message text, subject, sender, and label rules to DeepSeek.
+- Attachments and their content are excluded.
+- Persist a content hash, model name, summary, optional bullet list, label proposals, and action items.
+- Reject malformed batch output and ignore unknown message or label IDs.
+- Show whether the result came from live DeepSeek or the governed offline baseline.
+
+### FR-3 AI writing
+
+- Compose, Reply, Reply all, and Forward open the same complete composer.
+- Input includes user intent, style, output language, traditional mail headers, and signature.
+- Built-in styles are Concise, Friendly, and Professional. The control accepts future custom styles.
+- Output is a complete editable subject and body.
+- Longer, Shorter, Rewrite, and Grammar operations work on the draft; a text selection triggers local replacement.
+- Generation can retrieve relevant mail knowledge and confirmed preferences.
+- Formatting controls and file selection remain available as normal draft affordances.
+- Attachment names may be stored with the draft but attachment bytes and contents never enter the AI prompt.
+- No generation call may cause a send.
+
+### FR-4 Exact send and scheduling
+
+- A draft must have at least one valid To recipient, subject, and body before review.
+- The review screen displays recipients, Cc, Bcc, subject, body, attachments, and schedule.
+- Approval requires the exact 64-character payload hash.
+- Editing after review clears the approval.
+- Immediate send and scheduled send create deterministic receipts and idempotency keys.
+- Duplicate approval returns the first terminal result without a duplicate side effect.
+- A schedule must be in the future.
+
+### FR-5 Smart Labels
+
+- Always provide Important, Promotions, and Notifications.
+- Default labels cannot be deleted or renamed; their prompt can be edited.
+- Allow at most three custom labels with editable name, prompt, and color.
+- A message may hold multiple Smart Labels.
+- Manual tagging must not rewrite a label prompt.
+- “Apply to recent 50” evaluates only the latest unlabelled/relevant fixture messages using deterministic rule matching in offline mode; live refresh can replace non-manual assignments with DeepSeek classifications.
+
+### FR-6 Smart Filters
+
+- Create a named natural-language rule with an action.
+- Allowed actions: mark read, star, archive, snooze, and apply label.
+- Applying a label requires an existing label ID.
+- Rules can be enabled, edited, deleted, and applied immediately.
+- The application validates and executes the action; model prose never becomes executable code.
+
+### FR-7 Tasks and calendar
+
+- Extract clear user-owned action items from mail.
+- Persist task title, source message, due date, status, source, and user override.
+- Supported states: Open, In progress, Waiting, Scheduled, and Done.
+- Sending a related reply may move a non-overridden task to Waiting or Scheduled.
+- Manual status edits set `user_override=true` and always win.
+- Show tasks in both the reader and Tasks view.
+- Show calendar proposals and governed receipts in a built-in Calendar view.
+
+### FR-8 Knowledge search and RAG
+
+- Search sender, subject, and body with ranked snippets.
+- Retrieve relevant local knowledge documents through LanceDB.
+- Writing receives only the retrieved evidence snippets and confirmed preferences needed for the request.
+- Each evidence item carries a stable source ID and title.
+- The reader exposes evidence and the associated LangGraph run map for inspectability.
+- Run state, confirmed memory, and knowledge remain separate stores and lifecycles.
+
+### FR-9 Task Agent and workflow assistant
+
+- Accept a natural-language mailbox request.
+- DeepSeek translates it into the smallest allowlisted action plan.
+- Allowed assistant actions are limited to reversible local mailbox mutations: mark read, star, archive, snooze, and apply label.
+- The application drops unknown IDs, tools, and labels.
+- The user sees the plan and exact hash before execution.
+- Duplicate execution is idempotent.
+- External writes such as mail send and calendar create remain in the governed LangGraph flow and cannot be smuggled through the assistant allowlist.
+
+### FR-10 BYOK
+
+- Support DeepSeek and compatible Chat Completions endpoints.
+- Default base URL is `https://api.deepseek.com` and default demo model is `deepseek-v4-flash`.
+- Save provider, base URL, model, and key locally.
+- The API never returns the full key; the UI shows only a last-four hint.
+- Leaving the key field empty preserves the existing key.
+- The user can run a JSON-contract connection test.
+- A missing key returns a clear `BYOK_REQUIRED` error; provider/network failures return retryable `LIVE_AI_UNAVAILABLE` without echoing provider payloads or secrets.
+
+### FR-11 Governed LangGraph work
+
+- Convert messages into strict analysis and action schemas.
+- Retrieve confirmed memory and knowledge before planning.
+- Validate source IDs against the retrieval allowlist.
+- Override model-declared risk with the authoritative tool registry.
+- Execute reversible preparation automatically.
+- Pause on a durable checkpoint before external effects.
+- Resume only with an exact approval record.
+- Use bounded retries and idempotency keys.
+- Preserve completed work and retry only the failed action.
+- Project redacted node events and receipts into the reader.
+
+## 7. Non-functional requirements
+
+- Python 3.12, FastAPI, Pydantic, SQLite, LangGraph, LanceDB, and vanilla browser JavaScript.
+- Dependency direction remains `api -> application/workflow -> domain`.
+- Domain code imports no frameworks or persistence adapters.
+- Untrusted strings render with DOM text APIs, never executable HTML.
+- CSP, frame denial, content-type protection, and no-referrer headers remain enabled.
+- No real PII, production credentials, generated databases, or provider responses enter source control.
+- Core offline tests make no network requests; live DeepSeek verification is explicit and user-funded.
+- Desktop target is 1440–1920px; 390px layouts remain operable.
+
+## 8. Explicit demo boundaries
+
+The demo does not implement production OAuth, Gmail/Outlook synchronization, IMAP/SMTP delivery, real calendar provider writes, multi-user access, encrypted secret storage, background queues, push notifications, billing, or cloud deployment. Those provider edges are mocked; the domain and application behavior behind them is implemented.
+
+The demo does not parse attachment contents. It stores only visible attachment metadata and deliberately excludes attachments from AI calls.
+
+## 9. Acceptance gates
+
+- All automated tests pass offline.
+- AI endpoints require a configured BYOK key and can be exercised with a provider double without network access.
+- API responses and errors never contain the saved key.
+- Default Smart Labels are immutable except for prompts; a fourth custom label is rejected.
+- User task overrides survive agent-triggered reply state changes.
+- Wrong send or assistant hashes are rejected; duplicate approvals do not duplicate effects.
+- The browser shell exposes every primary journey and contains no navigation dead ends in the core path.
+- The selected screenshot layout is visually checked at desktop and narrow viewport when browser capture is available.
+
+## 10. Demo narrative
+
+Open ActMail and select the Project Alpha message. The summary and task explain the request before the body. Open DeepSeek settings, save a BYOK key, test it, and refresh the inbox. Reply with “Confirm Thursday at 10:00,” choose Professional and English, generate the full draft, make a local edit, and open exact review. Approve once and show the persisted receipt and updated task. Then ask ActMail to archive newsletters, review the allowlisted plan, execute it, and finish by opening the evidence/run map to show how RAG, LangGraph, permissions, and receipts make the mailbox behave like a governed knowledge system.

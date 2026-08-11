@@ -27,6 +27,12 @@ class ConfirmMemoryRequest(StrictRequest):
     content: str = Field(min_length=1, max_length=500)
 
 
+class MailboxStateRequest(StrictRequest):
+    unread: bool | None = None
+    starred: bool | None = None
+    archived: bool | None = None
+
+
 class ApiErrorBody(BaseModel):
     code: str
     message: str

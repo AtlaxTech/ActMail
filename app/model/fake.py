@@ -16,6 +16,89 @@ from app.model.base import ModelCallResult, ModelProvider, ModelUsage, RepairCon
 _FAKE_USAGE = ModelUsage(input_tokens=120, output_tokens=80)
 _FAKE_PLAN_USAGE = ModelUsage(input_tokens=200, output_tokens=150)
 
+_INFORMATIONAL_PROPOSALS = {
+    "email-alpha-results": {
+        "intent": "info_notification",
+        "priority": "normal",
+        "summary": (
+            "Project Alpha integration testing finished with 184 checks passed, "
+            "three quarantined flaky cases, and no release-blocking regressions."
+        ),
+        "entities": {"project": "Project Alpha"},
+        "retrieval_query": "Project Alpha integration test results",
+    },
+    "email-alpha-milestone": {
+        "intent": "info_notification",
+        "priority": "normal",
+        "summary": (
+            "The Project Alpha Friday milestone remains on track, with QA sign-off "
+            "as the final dependency."
+        ),
+        "entities": {"project": "Project Alpha", "deadline": "Friday"},
+        "retrieval_query": "Project Alpha milestone QA sign-off",
+    },
+    "email-procurement-context": {
+        "intent": "info_notification",
+        "priority": "normal",
+        "summary": (
+            "Acme pricing and security reviews are complete; legal terms remain "
+            "open and procurement has no liability-cap exception or escalation owner."
+        ),
+        "entities": {"project": "Acme vendor MSA"},
+        "retrieval_query": "Acme vendor MSA liability cap escalation",
+    },
+    "email-finance-context": {
+        "intent": "info_notification",
+        "priority": "normal",
+        "summary": (
+            "The Acme subscription is within budget, but Finance confirms the MSA "
+            "must remain unsigned until Legal resolves the liability terms."
+        ),
+        "entities": {"project": "Acme vendor MSA"},
+        "retrieval_query": "Acme vendor MSA approval legal terms",
+    },
+    "email-team-digest": {
+        "intent": "info_notification",
+        "priority": "low",
+        "summary": (
+            "Team coverage and the Wednesday documentation rota are complete, with "
+            "no staffing exceptions requiring a decision."
+        ),
+        "entities": {},
+        "retrieval_query": "team operations documentation day",
+    },
+    "email-release-notice": {
+        "intent": "info_notification",
+        "priority": "low",
+        "summary": (
+            "Release 6.8 deployed successfully; health checks are green and no "
+            "rollback or incident response is required."
+        ),
+        "entities": {"project": "Release 6.8"},
+        "retrieval_query": "Release 6.8 health status",
+    },
+    "email-competitor-brief": {
+        "intent": "newsletter",
+        "priority": "low",
+        "summary": (
+            "Competitors added approval logs but still lack action-level evidence "
+            "and partial-failure recovery."
+        ),
+        "entities": {},
+        "retrieval_query": "",
+    },
+    "email-customer-pulse": {
+        "intent": "info_notification",
+        "priority": "low",
+        "summary": (
+            "Customers repeatedly ask for less inbox triage, explainable automation, "
+            "and one-click exception handling."
+        ),
+        "entities": {},
+        "retrieval_query": "customer inbox automation demand",
+    },
+}
+
 
 def _proposal_for(email: Email) -> dict:
     """Fixed proposal per fixture (PRD §5 seed scenarios)."""
@@ -91,6 +174,12 @@ def _proposal_for(email: Email) -> dict:
             "entities": {},
             "retrieval_query": "",
             "confidence": 0.95,
+            "uncertainties": [],
+        }
+    if eid in _INFORMATIONAL_PROPOSALS:
+        return {
+            **_INFORMATIONAL_PROPOSALS[eid],
+            "confidence": 0.92,
             "uncertainties": [],
         }
     # Unknown email -> conservative: low confidence + explicit uncertainty.

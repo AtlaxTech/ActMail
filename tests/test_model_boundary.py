@@ -55,9 +55,17 @@ def test_fake_model_matches_seed_intent(emails):
     fake = FakeModel()
     expected = {
         "email-alpha-review": "meeting_request",
+        "email-alpha-results": "info_notification",
+        "email-alpha-milestone": "info_notification",
         "email-hr-policy": "info_notification",
         "email-contract-review": "contract_review",
+        "email-procurement-context": "info_notification",
+        "email-finance-context": "info_notification",
         "email-newsletter": "newsletter",
+        "email-team-digest": "info_notification",
+        "email-release-notice": "info_notification",
+        "email-competitor-brief": "newsletter",
+        "email-customer-pulse": "info_notification",
     }
     for email in emails:
         result = fake.analyze_email(email, ANALYZE_EMAIL_PROMPT_VERSION)

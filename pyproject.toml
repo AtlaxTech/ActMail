@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ActMail"
 version = "0.1.0"
-description = "ActMail — permissioned AI inbox demo"
+description = "ActMail — AI-native knowledge mailbox demo"
 requires-python = ">=3.12"
 dependencies = [
     "pydantic>=2.5",

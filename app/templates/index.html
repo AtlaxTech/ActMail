@@ -3,56 +3,303 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="ActMail turns email into governed, verifiable actions">
-    <title>ActMail</title>
+    <meta name="description" content="ActMail — a knowledge-base-like mailbox with governed AI agents">
+    <meta name="theme-color" content="#f6f7f8">
+    <title>ActMail — AI-native mailbox</title>
     <link rel="stylesheet" href="{{ url_for('static', path='/styles.css') }}">
     <script src="{{ url_for('static', path='/app.js') }}" defer></script>
   </head>
   <body>
-    <a class="skip-link" href="#work-surface">Skip to email</a>
-    <div class="app-shell">
-      <aside class="sidebar" aria-label="Inbox">
-        <header class="sidebar-header">
-          <div>
-            <p class="eyebrow">AI execution control</p>
-            <h1>ActMail</h1>
-          </div>
-          <span class="mode-label">Offline demo</span>
+    <a class="skip-link" href="#reader">Skip to message</a>
+
+    <div class="mail-app">
+      <aside class="sidebar" aria-label="Mailbox navigation">
+        <header class="brand-row">
+          <span class="brand-mark"><i class="ph ph-envelope-simple" aria-hidden="true"></i></span>
+          <div><strong>ActMail</strong><span>Knowledge mailbox</span></div>
+          <button class="icon-button rail-toggle" type="button" aria-label="Collapse sidebar">
+            <i class="ph ph-sidebar-simple" aria-hidden="true"></i>
+          </button>
         </header>
 
-        <p class="sidebar-product-copy">Turns unstructured email into governed, verifiable work.</p>
+        <button id="compose-button" class="compose-button" type="button">
+          <i class="ph ph-pencil-simple" aria-hidden="true"></i><span>Compose</span>
+        </button>
 
-        <div class="sidebar-section-label">
-          <span>Inbox</span>
-          <span id="email-count">—</span>
-        </div>
-        <nav id="email-list" class="email-list" aria-label="Demo emails">
-          <p class="loading-copy">Loading inbox…</p>
+        <nav class="primary-nav" aria-label="Mailbox folders">
+          <button class="nav-item is-active" type="button" data-view="inbox">
+            <i class="ph ph-tray" aria-hidden="true"></i><span>Inbox</span><b id="inbox-count">—</b>
+          </button>
+          <button class="nav-item" type="button" data-view="brief">
+            <i class="ph ph-sparkle" aria-hidden="true"></i><span>AI Brief</span><b id="attention-count">—</b>
+          </button>
+          <button class="nav-item" type="button" data-view="tasks">
+            <i class="ph ph-check-square" aria-hidden="true"></i><span>Tasks</span><b id="task-count">—</b>
+          </button>
+          <button class="nav-item" type="button" data-view="calendar">
+            <i class="ph ph-calendar-blank" aria-hidden="true"></i><span>Calendar</span>
+          </button>
         </nav>
 
-        <footer class="sidebar-footer">
-          <div class="presenter-control">
-            <span class="sidebar-footer-label">Interview demo</span>
-            <button id="presenter-toggle" class="quiet-button" type="button" aria-pressed="false">Show presenter mode</button>
+        <section class="nav-section" aria-labelledby="accounts-title">
+          <div class="nav-heading" id="accounts-title">Accounts</div>
+          <button class="account-item is-selected" type="button">
+            <span class="account-avatar">FL</span><span>Gmail · Demo</span><b>12</b>
+          </button>
+          <button class="account-item" type="button" disabled>
+            <span class="account-avatar muted">+</span><span>Add account</span>
+          </button>
+        </section>
+
+        <section class="nav-section smart-label-section" aria-labelledby="labels-title">
+          <div class="nav-heading heading-action">
+            <span id="labels-title">Smart Labels</span>
+            <button id="manage-labels" class="tiny-button" type="button" aria-label="Manage Smart Labels">
+              <i class="ph ph-plus" aria-hidden="true"></i>
+            </button>
           </div>
-          <p class="helper-copy">Local fake tools exercise the real control path: validate, approve, execute, verify, recover.</p>
-          <div class="demo-controls">
-            <button id="simulate-failure" class="quiet-button" type="button">Arm recovery scenario</button>
-            <button id="reset-demo" class="quiet-button" type="button">Reset demo</button>
-          </div>
-        </footer>
+          <div id="sidebar-labels" class="sidebar-labels"></div>
+        </section>
+
+        <div class="sidebar-bottom">
+          <button id="assistant-button" class="assistant-entry" type="button">
+            <span class="assistant-icon"><i class="ph ph-robot" aria-hidden="true"></i></span>
+            <span><strong>Ask ActMail</strong><small>Run a mailbox workflow</small></span>
+          </button>
+          <button id="filters-button" class="nav-item" type="button">
+            <i class="ph ph-lightning" aria-hidden="true"></i><span>Automations</span>
+          </button>
+          <button id="settings-button" class="profile-card" type="button">
+            <span class="profile-avatar">FL</span>
+            <span><strong>Fiona Lowe</strong><small id="provider-status">DeepSeek not connected</small></span>
+            <i class="ph ph-gear" aria-hidden="true"></i>
+          </button>
+        </div>
       </aside>
 
-      <main id="work-surface" class="main-canvas" tabindex="-1">
-        <div id="workspace" class="workspace" aria-live="polite">
-          <section class="empty-state">
-            <p class="eyebrow">Inbox ready</p>
-            <h2>Select an email</h2>
-            <p>Choose a fixture to turn an unstructured request into controlled, traceable work.</p>
+      <section class="message-column" aria-label="Message list">
+        <header class="message-header">
+          <div class="search-shell">
+            <i class="ph ph-magnifying-glass" aria-hidden="true"></i>
+            <input id="mail-search" type="search" placeholder="Search mail and knowledge" autocomplete="off">
+            <kbd>⌘ K</kbd>
+          </div>
+          <button id="refresh-ai" class="icon-button" type="button" aria-label="Refresh mailbox intelligence" title="Refresh with DeepSeek">
+            <i class="ph ph-arrows-clockwise" aria-hidden="true"></i>
+          </button>
+        </header>
+
+        <div id="knowledge-banner" class="knowledge-banner">
+          <i class="ph ph-book-open-text" aria-hidden="true"></i>
+          <span><strong>Mailbox indexed as knowledge</strong><small>Mail + memory + LanceDB evidence</small></span>
+          <button id="open-brief" type="button">Open brief</button>
+        </div>
+
+        <nav id="mail-tabs" class="mail-tabs" aria-label="Message categories">
+          <button class="is-active" type="button" data-tab="important">Important</button>
+          <button type="button" data-tab="notification">Updates</button>
+          <button type="button" data-tab="promotion">Promotions</button>
+          <button type="button" data-tab="all">All</button>
+        </nav>
+
+        <div class="list-toolbar">
+          <span id="list-caption">Today</span>
+          <button class="icon-button compact" id="list-filter" type="button" aria-label="Message list options">
+            <i class="ph ph-sliders-horizontal" aria-hidden="true"></i>
+          </button>
+        </div>
+
+        <div id="message-list" class="message-list" aria-live="polite" aria-busy="true">
+          <div class="message-skeleton"></div>
+          <div class="message-skeleton"></div>
+          <div class="message-skeleton"></div>
+        </div>
+
+        <div id="search-results" class="search-results" hidden></div>
+      </section>
+
+      <main id="reader" class="reader" tabindex="-1">
+        <header class="reader-toolbar">
+          <div class="floating-tool-shell toolbar-back-shell">
+            <button class="icon-button" id="back-button" type="button" aria-label="Back to message list">
+              <i class="ph ph-arrow-left" aria-hidden="true"></i>
+            </button>
+          </div>
+          <div class="floating-tool-shell">
+            <div class="toolbar-group">
+            <button class="icon-button" id="reply-toolbar" type="button" aria-label="Reply">
+              <i class="ph ph-arrow-bend-up-left" aria-hidden="true"></i>
+            </button>
+            <button class="icon-button" id="forward-toolbar" type="button" aria-label="Forward">
+              <i class="ph ph-arrow-bend-up-right" aria-hidden="true"></i>
+            </button>
+            </div>
+          </div>
+          <div class="floating-tool-shell toolbar-actions-shell">
+            <div class="toolbar-group">
+              <button class="icon-button" id="tag-message" type="button" aria-label="Label message"><i class="ph ph-tag"></i></button>
+              <button class="icon-button" id="star-message" type="button" aria-label="Star message"><i class="ph ph-star"></i></button>
+              <button class="icon-button" id="archive-message" type="button" aria-label="Archive message"><i class="ph ph-archive"></i></button>
+              <button class="icon-button" id="snooze-message" type="button" aria-label="Snooze message"><i class="ph ph-clock"></i></button>
+              <button class="icon-button" id="more-message" type="button" aria-label="More actions"><i class="ph ph-dots-three"></i></button>
+            </div>
+          </div>
+        </header>
+
+        <div id="reader-content" class="reader-content" aria-live="polite">
+          <section class="empty-reader">
+            <span><i class="ph ph-sparkle" aria-hidden="true"></i></span>
+            <h1>Your mailbox is becoming knowledge.</h1>
+            <p>ActMail is preparing summaries, evidence, tasks, and safe next actions.</p>
           </section>
         </div>
+
+        <aside id="message-ai-panel" class="message-ai-panel" hidden aria-label="AI actions for this message">
+          <header>
+            <span class="message-ai-mark"><i class="ph ph-sparkle" aria-hidden="true"></i></span>
+            <div><strong>Ask about this message</strong><small id="message-ai-context">Current message context only</small></div>
+            <button id="close-message-ai" class="icon-button" type="button" aria-label="Close message AI"><i class="ph ph-x"></i></button>
+          </header>
+          <div class="message-ai-actions">
+            <button type="button" data-message-ai="reply"><i class="ph ph-pencil-simple"></i>Draft reply</button>
+            <button type="button" data-message-ai="tasks"><i class="ph ph-check-square"></i>Extract tasks</button>
+            <button type="button" data-message-ai="related"><i class="ph ph-book-open-text"></i>Find related</button>
+          </div>
+          <div class="message-ai-input">
+            <textarea id="message-ai-command" rows="2" placeholder="Ask a question about this message…"></textarea>
+            <button id="run-message-ai" class="primary-button" type="button"><i class="ph ph-arrow-right"></i></button>
+          </div>
+          <div id="message-ai-result" class="message-ai-result" hidden></div>
+        </aside>
       </main>
     </div>
+
+    <button id="floating-agent" class="floating-agent" type="button" aria-label="AI actions for the current message">
+      <i class="ph ph-sparkle" aria-hidden="true"></i>
+    </button>
+
+    <dialog id="compose-dialog" class="sheet-dialog compose-dialog">
+      <form id="compose-form" class="sheet compose-sheet">
+        <header class="sheet-header">
+          <div class="sheet-title">
+            <span class="sheet-icon"><i class="ph ph-pencil-simple" aria-hidden="true"></i></span>
+            <div><p id="compose-mode-label">New message</p><span id="compose-ai-state">Human review required before send</span></div>
+          </div>
+          <button class="icon-button dialog-close" type="button" data-close="compose-dialog" aria-label="Close compose"><i class="ph ph-x"></i></button>
+        </header>
+
+        <div class="address-fields">
+          <label><span>To</span><input id="compose-to" type="text" autocomplete="off" placeholder="recipient@example.com"></label>
+          <div id="optional-addresses" hidden>
+            <label><span>Cc</span><input id="compose-cc" type="text" autocomplete="off"></label>
+            <label><span>Bcc</span><input id="compose-bcc" type="text" autocomplete="off"></label>
+          </div>
+          <button id="toggle-cc" class="text-button" type="button">Cc · Bcc</button>
+          <label><span>Subject</span><input id="compose-subject" type="text" maxlength="240"></label>
+        </div>
+
+        <section class="ai-writer" aria-labelledby="ai-writer-title">
+          <div class="ai-writer-head">
+            <div><i class="ph ph-sparkle" aria-hidden="true"></i><strong id="ai-writer-title">Write with DeepSeek</strong></div>
+            <span id="attachment-policy">Attachments excluded from AI context</span>
+          </div>
+          <textarea id="compose-intent" rows="2" placeholder="Describe what you want to say…"></textarea>
+          <div class="ai-controls">
+            <label><i class="ph ph-text-aa"></i><select id="compose-style"><option value="concise">Concise</option><option value="friendly">Friendly</option><option value="professional" selected>Professional</option></select></label>
+            <label><i class="ph ph-translate"></i><select id="compose-language"><option>English</option><option>简体中文</option><option>Español</option><option>日本語</option></select></label>
+            <button id="generate-draft" class="ai-primary" type="button"><i class="ph ph-magic-wand"></i>Generate draft</button>
+          </div>
+        </section>
+
+        <div class="editor-toolbar" aria-label="Draft tools">
+          <button type="button" data-transform="longer">Longer</button>
+          <button type="button" data-transform="shorter">Shorter</button>
+          <button type="button" data-transform="rewrite">Rewrite</button>
+          <button type="button" data-transform="grammar">Grammar</button>
+          <span></span>
+          <button type="button" class="format-button" data-format="bold" aria-label="Bold selected text"><strong>B</strong></button>
+          <button type="button" class="format-button" data-format="italic" aria-label="Italicize selected text"><em>I</em></button>
+        </div>
+        <textarea id="compose-body" class="compose-body" rows="12" placeholder="Start typing, or use DeepSeek to draft a complete reply…"></textarea>
+
+        <div id="compose-evidence" class="compose-evidence" hidden></div>
+        <div id="compose-attachments" class="compose-attachments"></div>
+
+        <footer class="compose-footer">
+          <div class="compose-tools">
+            <button class="icon-button" id="attach-file" type="button" aria-label="Add attachment"><i class="ph ph-paperclip"></i></button>
+            <span id="save-state">Draft saved locally</span>
+          </div>
+          <div class="send-controls">
+            <label class="schedule-field">Schedule <input id="schedule-send" type="datetime-local"></label>
+            <button id="review-send" class="send-button" type="submit">Review send <i class="ph ph-arrow-right"></i></button>
+          </div>
+        </footer>
+      </form>
+    </dialog>
+
+    <dialog id="send-review-dialog" class="modal-dialog">
+      <section class="modal-card">
+        <header class="modal-header"><div><p>Exact approval</p><h2>Review before ActMail sends</h2></div><button class="icon-button" data-close="send-review-dialog" aria-label="Close"><i class="ph ph-x"></i></button></header>
+        <p class="modal-copy">DeepSeek wrote the draft. Deterministic code will send only the exact headers and body shown here.</p>
+        <div id="send-review-content" class="review-payload"></div>
+        <footer class="modal-footer"><button id="reject-send" class="secondary-button" type="button">Keep as draft</button><button id="approve-send" class="primary-button" type="button">Approve exact send</button></footer>
+      </section>
+    </dialog>
+
+    <dialog id="settings-dialog" class="anchored-dialog settings-dialog">
+      <form id="settings-form" class="sheet settings-sheet">
+        <header class="sheet-header"><div class="sheet-title"><span class="sheet-icon"><i class="ph ph-key"></i></span><div><p>BYOK settings</p><span>Live AI stays under your provider account</span></div></div><button class="icon-button" type="button" data-close="settings-dialog"><i class="ph ph-x"></i></button></header>
+        <section class="settings-hero"><i class="ph ph-shield-check"></i><div><strong>Your key never appears in API responses.</strong><p>It is stored only in ActMail's local runtime database and sent only to the configured endpoint.</p></div></section>
+        <label class="field-label">Provider<select id="provider-name"><option value="deepseek">DeepSeek</option><option value="openai-compatible">OpenAI-compatible</option></select></label>
+        <label class="field-label">Base URL<input id="provider-url" type="url" value="https://api.deepseek.com"></label>
+        <label class="field-label">Model<input id="provider-model" type="text" value="deepseek-v4-flash"></label>
+        <label class="field-label">API Key<input id="provider-key" type="password" autocomplete="new-password" placeholder="sk-… (leave blank to keep current key)"></label>
+        <div id="provider-feedback" class="inline-feedback"></div>
+        <footer class="sheet-footer"><button id="test-provider" class="secondary-button" type="button">Test connection</button><button class="primary-button" type="submit">Save BYOK</button></footer>
+      </form>
+    </dialog>
+
+    <dialog id="labels-dialog" class="sheet-dialog">
+      <section class="sheet settings-sheet">
+        <header class="sheet-header"><div class="sheet-title"><span class="sheet-icon"><i class="ph ph-tag"></i></span><div><p>Smart Labels</p><span>Three defaults + up to three custom labels</span></div></div><button class="icon-button" data-close="labels-dialog"><i class="ph ph-x"></i></button></header>
+        <div id="label-manager-list" class="manager-list"></div>
+        <form id="label-form" class="create-panel">
+          <h3>Create a Smart Label</h3>
+          <label class="field-label">Name<input id="label-name" maxlength="32" placeholder="Billing"></label>
+          <label class="field-label">Natural-language rule<textarea id="label-prompt" rows="3" placeholder="Invoices, receipts, and payment confirmations"></textarea></label>
+          <div class="inline-fields"><label class="field-label">Color<input id="label-color" type="color" value="#878a8c"></label><label class="check-field"><input id="label-backfill" type="checkbox" checked>Apply to recent 50</label></div>
+          <button class="primary-button" type="submit">Create label</button>
+        </form>
+      </section>
+    </dialog>
+
+    <dialog id="filters-dialog" class="sheet-dialog">
+      <section class="sheet settings-sheet">
+        <header class="sheet-header"><div class="sheet-title"><span class="sheet-icon"><i class="ph ph-funnel"></i></span><div><p>Smart Filters</p><span>Mailbox shortcuts described in plain language</span></div></div><button class="icon-button" data-close="filters-dialog"><i class="ph ph-x"></i></button></header>
+        <div id="filter-manager-list" class="manager-list"></div>
+        <form id="filter-form" class="create-panel">
+          <h3>Create a filter</h3>
+          <label class="field-label">Name<input id="filter-name" placeholder="Quiet release notifications"></label>
+          <label class="field-label">Which messages?<textarea id="filter-prompt" rows="3" placeholder="Release notifications with green health checks"></textarea></label>
+          <label class="field-label">Action<select id="filter-action"><option value="mark_read">Mark read</option><option value="star">Star</option><option value="archive">Archive</option><option value="snooze">Snooze one day</option><option value="apply_label">Apply label</option></select></label>
+          <label class="field-label" id="filter-label-field" hidden>Label<select id="filter-label"></select></label>
+          <label class="check-field"><input id="filter-apply-now" type="checkbox" checked>Apply now</label>
+          <button class="primary-button" type="submit">Create filter</button>
+        </form>
+      </section>
+    </dialog>
+
+    <dialog id="assistant-dialog" class="anchored-dialog assistant-dialog">
+      <section class="modal-card">
+        <header class="modal-header"><div><p>Task Agent</p><h2>What should ActMail handle?</h2></div><button class="icon-button" data-close="assistant-dialog"><i class="ph ph-x"></i></button></header>
+        <div class="assistant-prompt"><i class="ph ph-sparkle"></i><textarea id="assistant-command" rows="3" placeholder="For example: star every Project Alpha message and mark newsletters as read"></textarea></div>
+        <div id="assistant-plan" class="assistant-plan" hidden></div>
+        <footer class="modal-footer"><span id="assistant-hint">DeepSeek plans; you approve; deterministic code executes.</span><button id="plan-assistant" class="primary-button" type="button">Plan workflow</button><button id="execute-assistant" class="primary-button" type="button" hidden>Approve &amp; run</button></footer>
+      </section>
+    </dialog>
+
+    <div id="tag-popover" class="tag-popover" hidden></div>
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   </body>
 </html>

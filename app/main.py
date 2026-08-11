@@ -18,6 +18,7 @@ from app.application.service import (
     RunNotFound,
 )
 from app.bootstrap import AppContainer
+from app.model.byok import ByokRequired, LiveAIUnavailable
 from app.persistence.approval import ApprovalConflict
 from app.persistence.fixtures import EmailNotFound
 from app.workflow.permission import InvalidApprovalDecision
@@ -112,6 +113,19 @@ def create_app(data_dir=None, *, failure_injector=None) -> FastAPI:
     async def approval_conflict(_request: Request, exc: Exception):
         return _error(status_code=409, code="APPROVAL_CONFLICT", message=str(exc))
 
+    @application.exception_handler(ByokRequired)
+    async def byok_required(_request: Request, exc: ByokRequired):
+        return _error(status_code=409, code="BYOK_REQUIRED", message=str(exc))
+
+    @application.exception_handler(LiveAIUnavailable)
+    async def live_ai_unavailable(_request: Request, exc: LiveAIUnavailable):
+        return _error(
+            status_code=503,
+            code="LIVE_AI_UNAVAILABLE",
+            message=str(exc),
+            retryable=True,
+        )
+
     @application.exception_handler(ValueError)
     async def invalid_value(_request: Request, exc: ValueError):
         return _error(status_code=422, code="INVALID_VALUE", message=str(exc))
@@ -129,7 +143,14 @@ def create_app(data_dir=None, *, failure_injector=None) -> FastAPI:
 
     @application.get("/health")
     def health() -> dict:
-        return {"status": "ok", "model": "fake-model-v1", "mode": "offline-demo"}
+        provider = application.state.container.mailbox_repository.get_provider_settings(
+            include_secret=False
+        )
+        return {
+            "status": "ok",
+            "model": (provider or {}).get("model", "fake-model-v1"),
+            "mode": "live-byok" if (provider or {}).get("configured") else "offline-baseline",
+        }
 
     @application.get("/", response_class=HTMLResponse)
     def index(request: Request):

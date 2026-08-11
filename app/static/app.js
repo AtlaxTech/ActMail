@@ -1,63 +1,92 @@
 "use strict";
 
-const appState = {
-  emails: [],
-  selectedEmail: null,
-  run: null,
-  memories: [],
+const state = {
+  mailbox: null,
+  selectedMessageId: null,
+  activeTab: "important",
+  activeView: "inbox",
+  briefView: "overview",
+  briefPeriod: "week",
+  taskFilter: "all",
+  selectedTaskId: null,
+  draggedTaskId: null,
+  draggedTaskStatus: null,
+  nativeTaskDrag: false,
+  ignoreTaskClick: null,
+  calendarView: "month",
+  calendarCursor: new Date(),
+  selectedCalendarItemId: null,
   busy: false,
-  failureArmed: false,
-  presenterMode: false,
+  compose: {
+    mode: "compose",
+    emailId: null,
+    draftId: null,
+    attachments: [],
+    ai: null,
+  },
+  assistantPlan: null,
 };
 
-const workspace = document.querySelector("#workspace");
-const emailList = document.querySelector("#email-list");
-const emailCount = document.querySelector("#email-count");
-const toast = document.querySelector("#toast");
+const qs = (selector, root = document) => root.querySelector(selector);
+const qsa = (selector, root = document) => [...root.querySelectorAll(selector)];
 
-function element(tag, className, text) {
+function el(tag, className = "", text = null) {
   const node = document.createElement(tag);
   if (className) node.className = className;
-  if (text !== undefined && text !== null) node.textContent = String(text);
+  if (text !== null) node.textContent = text;
   return node;
 }
 
-function formatDate(value) {
-  return new Intl.DateTimeFormat(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(value));
+function icon(name) {
+  const node = el("i", `ph ph-${name}`);
+  node.setAttribute("aria-hidden", "true");
+  return node;
 }
 
 function labelize(value) {
-  return String(value || "unknown").replaceAll("_", " ");
+  return String(value || "").replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-function formatCompactValue(value) {
-  if (Array.isArray(value)) {
-    return value.map((item) => (
-      item && typeof item === "object"
-        ? Object.values(item).join(" → ")
-        : String(item)
-    )).join(", ");
-  }
-  if (value && typeof value === "object") return JSON.stringify(value);
-  return String(value);
+function formatTime(value) {
+  if (!value) return "";
+  return new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(new Date(value));
 }
 
-function showToast(message) {
+function formatShortDate(value) {
+  if (!value) return "No due date";
+  return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(value));
+}
+
+function parseAddresses(value) {
+  return value.split(/[,;]/).map((item) => item.trim()).filter(Boolean);
+}
+
+function showToast(message, kind = "default") {
+  const toast = qs("#toast");
   toast.textContent = message;
+  toast.dataset.kind = kind;
   toast.hidden = false;
   window.clearTimeout(showToast.timer);
-  showToast.timer = window.setTimeout(() => { toast.hidden = true; }, 3200);
+  showToast.timer = window.setTimeout(() => { toast.hidden = true; }, 4200);
 }
 
-function revealOutcome() {
-  const outcome = workspace.querySelector(".outcome-panel");
-  if (!outcome) return;
-  window.requestAnimationFrame(() => outcome.scrollIntoView({ block: "start" }));
+function setBusy(value, message = "") {
+  state.busy = value;
+  document.body.dataset.busy = String(value);
+  document.body.dataset.busyMessage = message;
+  qsa("button").forEach((button) => {
+    if (button.dataset.keepEnabled === "true") return;
+    if (value) {
+      button.dataset.disabledBeforeBusy = String(button.disabled);
+      button.disabled = true;
+      return;
+    }
+    if (button.dataset.disabledBeforeBusy !== undefined) {
+      button.disabled = button.dataset.disabledBeforeBusy === "true";
+      delete button.dataset.disabledBeforeBusy;
+    }
+  });
+  if (!value && state.mailbox) renderManagers();
 }
 
 async function api(path, options = {}) {
@@ -65,709 +94,1518 @@ async function api(path, options = {}) {
     headers: { "Content-Type": "application/json", ...(options.headers || {}) },
     ...options,
   });
+  if (response.status === 204) return {};
   const payload = await response.json();
   if (!response.ok) {
     const error = new Error(payload.error?.message || "Request failed");
-    error.code = payload.error?.code;
-    error.runId = payload.error?.run_id;
+    error.code = payload.error?.code || "REQUEST_FAILED";
+    error.retryable = payload.error?.retryable;
     throw error;
   }
   return payload;
 }
 
-function appendLabeledValue(parent, label, value, className = "analysis-item") {
-  const item = element("div", className);
-  item.append(element("span", "meta-label", label));
-  item.append(element("span", "meta-value", value ?? "—"));
-  parent.append(item);
+function getMessage(messageId = state.selectedMessageId) {
+  return state.mailbox?.messages.find((item) => item.id === messageId) || null;
 }
 
-function makeSection(title, description, status) {
-  const section = element("section", "surface-card");
-  const heading = element("div", "section-heading");
-  const copy = element("div");
-  copy.append(element("h3", "", title));
-  if (description) copy.append(element("p", "", description));
-  heading.append(copy);
-  if (status) {
-    const statusNode = element("span", "status-label", labelize(status));
-    statusNode.dataset.status = status;
-    heading.append(statusNode);
-  }
-  section.append(heading);
-  return section;
+function hasLabel(message, labelId) {
+  return message.labels.some((label) => label.label_id === labelId);
 }
 
-function countResults(run, predicate) {
-  return (run?.state?.action_results || []).filter(predicate).length;
+async function loadMailbox({ prepare = false } = {}) {
+  if (prepare) await api("/api/work-brief/prepare", { method: "POST" });
+  const { mailbox } = await api("/api/mailbox");
+  state.mailbox = mailbox;
+  if (state.selectedMessageId && !getMessage()) state.selectedMessageId = null;
+  if (state.selectedTaskId && !mailbox.tasks.some((task) => task.task_id === state.selectedTaskId)) state.selectedTaskId = null;
+  renderAll();
 }
 
-function demoStage(run) {
-  if (!run) return "input";
-  if (run.status === "awaiting_approval") return "approval";
-  if (run.status === "succeeded" && run.summary?.retry_count > 0) return "recovered";
-  if (run.status === "succeeded") return "verified";
-  if (run.status === "partial") return "recovery";
-  if (run.status === "rejected") return "rejected";
-  if (run.status === "executing_approved") return "resume";
-  if (run.status === "failed") return "failed";
-  return "planning";
+function renderAll() {
+  if (!state.mailbox) return;
+  const app = qs(".mail-app");
+  const readerOpen = state.activeView === "inbox" && Boolean(state.selectedMessageId);
+  app.classList.toggle("has-reader", readerOpen);
+  app.classList.toggle("is-workspace", state.activeView !== "inbox");
+  qs(".message-column").classList.toggle("reader-open", readerOpen);
+  qs("#floating-agent").hidden = !readerOpen;
+  if (!readerOpen) qs("#message-ai-panel").hidden = true;
+  renderSidebar();
+  renderMessageList();
+  renderReader();
+  renderProvider();
+  renderManagers();
 }
 
-function renderProductIntro() {
-  const section = element("section", "product-intro");
-  const copy = element("div", "product-intro-copy");
-  copy.append(
-    element("p", "eyebrow", "The product in one sentence"),
-    element("h2", "", "Email copilots suggest. ActMail turns the suggestion into controlled work."),
-    element("p", "product-description", "It converts unstructured email into a checked action plan, runs only safe preparation, pauses external writes for exact approval, and verifies every result."),
-  );
-  section.append(copy);
-
-  const boundary = element("div", "control-boundary", "");
-  const roles = [
-    ["AI", "proposes"],
-    ["Code", "validates & gates"],
-    ["You", "authorize"],
-    ["Receipts", "prove effects"],
-  ];
-  for (const [owner, responsibility] of roles) {
-    const item = element("div", "boundary-item");
-    item.append(element("strong", "", owner), element("span", "", responsibility));
-    boundary.append(item);
-  }
-  section.append(boundary);
-  return section;
-}
-
-function renderWorkflowRail(run) {
-  const rail = element("ol", "workflow-rail");
-  rail.setAttribute("aria-label", "ActMail control flow");
-  const stage = demoStage(run);
-  const terminal = ["verified", "recovered", "recovery", "rejected", "failed"].includes(stage);
-  const approvalFinished = Boolean(run?.state?.approval_decision);
-  const definitions = [
-    ["Understand", Boolean(run?.state?.analysis), stage === "input" || stage === "planning"],
-    ["Ground", Boolean(run?.state?.plan), stage === "planning"],
-    ["Prepare", Boolean(run?.state?.plan), stage === "planning"],
-    ["Authorize", approvalFinished, stage === "approval"],
-    ["Verify", stage === "verified" || stage === "recovered", stage === "resume" || stage === "recovery" || stage === "failed"],
-  ];
-  definitions.forEach(([label, done, current], index) => {
-    const item = element("li", "workflow-step");
-    if (done) item.dataset.state = "done";
-    else if (current) item.dataset.state = "current";
-    else if (terminal) item.dataset.state = "stopped";
-    else item.dataset.state = "pending";
-    if (current) item.setAttribute("aria-current", "step");
-    item.append(element("span", "step-number", String(index + 1)), element("span", "step-label", label));
-    rail.append(item);
+function renderSidebar() {
+  const { folders, tasks, work_brief: brief } = state.mailbox;
+  qs("#inbox-count").textContent = folders.unread;
+  qs("#task-count").textContent = tasks.filter((task) => task.status !== "done").length;
+  qs("#attention-count").textContent = brief.metrics.attention_count ?? 0;
+  qsa(".nav-item[data-view]").forEach((item) => {
+    item.classList.toggle("is-active", item.dataset.view === state.activeView);
   });
-  return rail;
-}
 
-function renderPresenterCue(run) {
-  const stage = demoStage(run);
-  const cues = {
-    input: {
-      position: "1 / 4",
-      script: "Most AI email tools stop at a summary or draft. ActMail goes further: it prepares real work, while deterministic code—not the model—controls what may execute.",
-      next: "Click “Build controlled action plan”.",
-    },
-    planning: {
-      position: "1 / 4",
-      script: "One trigger now runs understanding, retrieval, evidence checks, risk policy, and safe preparation as one durable workflow.",
-      next: "Wait for the exact approval boundary.",
-    },
-    approval: {
-      position: "2 / 4",
-      script: "Two reversible steps already finished. The email send and calendar write are blocked. Approval is bound to these exact recipients, body, participants, and time—not to a vague yes.",
-      next: "Inspect the payload, then click “Approve exact actions”.",
-    },
-    verified: {
-      position: "3 / 4",
-      script: "This is completed work, not a chat answer. Every action has a verified receipt, and the approval record proves which exact external writes were authorized.",
-      next: "Reset, then click “Arm recovery scenario” to show the reliability story.",
-    },
-    recovered: {
-      position: "4 / 4",
-      script: "Recovery finished without replaying completed work. The first three actions stayed at one attempt; only the calendar action advanced to three attempts and produced its missing receipt.",
-      next: "Point to the attempt counts and receipt IDs in the controlled action ledger.",
-    },
-    recovery: {
-      position: "4 / 4",
-      script: "Mail succeeded but calendar failed. ActMail preserves completed work and exposes a targeted retry, so recovery does not resend the email or replay the whole plan.",
-      next: "Click “Retry failed action only”, then compare attempt counts and receipts.",
-    },
-    resume: {
-      position: "4 / 4",
-      script: "The workflow stopped after a durable checkpoint. It can resume the same run without inventing a new plan or repeating completed effects.",
-      next: "Click “Resume from checkpoint”.",
-    },
-    rejected: {
-      position: "3 / 4",
-      script: "The useful preparation remains visible, but rejected external writes stay at zero. This is the difference between assistance and uncontrolled autonomy.",
-      next: "Reset to replay the approval or recovery branch.",
-    },
-    failed: {
-      position: "4 / 4",
-      script: "The failure is explicit and bounded. The system exposes what failed and whether a safe retry exists instead of pretending the workflow completed.",
-      next: "Inspect the failed action and recovery control.",
-    },
-  };
-  const cue = cues[stage];
-  const aside = element("aside", "presenter-cue");
-  const top = element("div", "presenter-cue-top");
-  top.append(element("span", "meta-label", `Presenter cue · ${cue.position}`), element("span", "status-label", labelize(stage)));
-  aside.append(top, element("p", "presenter-script", `“${cue.script}”`));
-  const next = element("p", "presenter-next");
-  next.append(element("strong", "", "Next: "), document.createTextNode(cue.next));
-  aside.append(next);
-
-  const full = element("details", "presenter-full-story");
-  full.append(element("summary", "", "Show the complete 90-second story"));
-  const list = element("ol", "presenter-story-list");
-  const story = [
-    "Problem: language models can suggest actions, but real side effects need deterministic control.",
-    "Plan: ActMail grounds the request in confirmed preferences and project knowledge, then validates a typed action plan.",
-    "Permission: safe preparation runs automatically; external writes pause with their final parameters visible.",
-    "Execution: an exact approval resumes the durable graph and every tool effect must return a verified receipt.",
-    "Reliability: retry and crash recovery reuse idempotency records, so partial success is preserved without duplicate work.",
-  ];
-  for (const line of story) list.append(element("li", "", line));
-  full.append(list);
-  aside.append(full);
-  return aside;
-}
-
-async function loadInbox() {
-  const [inboxPayload, memoryPayload] = await Promise.all([
-    api("/api/emails"),
-    api("/api/memories"),
-  ]);
-  appState.emails = inboxPayload.emails;
-  appState.memories = memoryPayload.memories;
-  emailCount.textContent = String(appState.emails.length);
-  renderInbox();
-  const preferred = appState.emails.find((email) => email.id === "email-alpha-review") || appState.emails[0];
-  if (preferred) await selectEmail(preferred.id);
-}
-
-function renderInbox() {
-  emailList.replaceChildren();
-  for (const email of appState.emails) {
-    const button = element("button", "email-row");
+  const labels = qs("#sidebar-labels");
+  labels.replaceChildren();
+  for (const label of state.mailbox.smart_labels) {
+    const count = state.mailbox.messages.filter((message) => hasLabel(message, label.label_id)).length;
+    const button = el("button", "label-nav");
     button.type = "button";
-    button.dataset.emailId = email.id;
-    button.setAttribute("aria-current", String(appState.selectedEmail?.id === email.id));
-    button.append(element("span", "email-subject", email.subject));
-    button.append(element("span", "email-preview", `${email.unread ? "Unread · " : ""}${email.sender} · ${formatDate(email.received_at)}`));
-    button.addEventListener("click", () => selectEmail(email.id));
-    emailList.append(button);
-  }
-}
-
-async function selectEmail(emailId) {
-  if (appState.busy) return;
-  const payload = await api(`/api/emails/${encodeURIComponent(emailId)}`);
-  appState.selectedEmail = payload.email;
-  appState.run = null;
-  renderInbox();
-  renderWorkspace();
-}
-
-function renderWorkspace() {
-  workspace.replaceChildren();
-  const email = appState.selectedEmail;
-  if (!email) return;
-
-  workspace.append(renderProductIntro(), renderWorkflowRail(appState.run));
-  if (appState.presenterMode && !appState.run) workspace.append(renderPresenterCue(null));
-
-  const header = element("header", "email-header");
-  const titleRow = element("div", "email-title-row");
-  const titleCopy = element("div");
-  titleCopy.append(element("p", "eyebrow", "Demo input · unstructured request"));
-  titleCopy.append(element("h3", "email-title", email.subject));
-  const hint = appState.emails.find((item) => item.id === email.id)?.initial_priority_hint;
-  const hintNode = element("span", "status-label", `${labelize(hint)} hint`);
-  hintNode.dataset.status = hint;
-  titleRow.append(titleCopy, hintNode);
-  const metadata = element("div", "email-meta");
-  metadata.append(
-    element("span", "", `From ${email.sender}`),
-    element("span", "", `To ${email.recipients.join(", ")}`),
-    element("span", "", formatDate(email.received_at)),
-  );
-  header.append(titleRow, metadata, element("p", "email-body", email.body));
-  workspace.append(header);
-
-  if (!appState.run) {
-    const command = element("section", "run-command");
-    const commandCopy = element("div", "run-command-copy");
-    commandCopy.append(element("h3", "", "Turn this email into controlled work"));
-    commandCopy.append(element("p", "", "One trigger builds a grounded plan and executes only reversible preparation. Anything that communicates or changes an external system stops for you."));
-    const contract = element("dl", "execution-contract");
-    const automatic = element("div", "contract-row");
-    automatic.append(element("dt", "", "Runs automatically"), element("dd", "", "Save reply draft · check availability"));
-    const gated = element("div", "contract-row");
-    gated.append(element("dt", "", "Stops for approval"), element("dd", "", "Send email · create calendar event"));
-    contract.append(automatic, gated);
-    commandCopy.append(contract);
-    const runButton = element("button", "action-button primary-command", "Build controlled action plan");
-    runButton.type = "button";
-    runButton.disabled = appState.busy;
-    runButton.addEventListener("click", startRun);
-    command.append(commandCopy, runButton);
-    workspace.append(command);
-  }
-
-  if (appState.busy && !appState.run) {
-    const loading = makeSection("Building the control packet", "Understanding the email, retrieving allowed evidence, validating the plan, assigning authoritative risk, and running safe preparation.", "running");
-    loading.append(element("div", "loading-line"), element("div", "loading-line"), element("div", "loading-line"));
-    workspace.append(loading);
-  } else if (appState.run) {
-    workspace.append(renderRun(appState.run));
-  }
-}
-
-async function startRun() {
-  appState.busy = true;
-  renderWorkspace();
-  try {
-    const payload = await api("/api/runs", {
-      method: "POST",
-      body: JSON.stringify({ email_id: appState.selectedEmail.id }),
+    button.dataset.labelId = label.label_id;
+    const dot = el("span", "label-dot");
+    dot.style.setProperty("--label-color", label.color);
+    button.append(dot, el("span", "", label.name), el("b", "", String(count)));
+    button.addEventListener("click", () => {
+      state.activeView = "inbox";
+      state.activeTab = label.label_id;
+      qsa("#mail-tabs button").forEach((tab) => tab.classList.remove("is-active"));
+      renderAll();
     });
-    appState.run = payload.run;
-  } catch (error) {
-    if (error.code === "ACTIVE_RUN_EXISTS" && error.runId) {
-      appState.run = (await api(`/api/runs/${encodeURIComponent(error.runId)}`)).run;
-      showToast("Loaded the existing active run.");
-    } else {
-      renderError(error);
-      return;
+    labels.append(button);
+  }
+}
+
+function filteredMessages() {
+  if (!state.mailbox) return [];
+  const now = Date.now();
+  return state.mailbox.messages.filter((message) => {
+    if (message.state.archived) return false;
+    if (message.state.snoozed_until && new Date(message.state.snoozed_until).getTime() > now) return false;
+    if (state.activeTab === "all") return true;
+    return hasLabel(message, state.activeTab);
+  });
+}
+
+function renderMessageList() {
+  const list = qs("#message-list");
+  list.replaceChildren();
+  const messages = filteredMessages();
+  qs("#list-caption").textContent = `${messages.length} ${state.activeTab === "all" ? "messages" : labelize(state.activeTab)}`;
+  if (!messages.length) {
+    const empty = el("section", "list-empty");
+    empty.append(icon("tray"), el("strong", "", "Nothing is waiting here"), el("p", "", "ActMail keeps quiet categories out of your way."));
+    list.append(empty);
+    return;
+  }
+  for (const message of messages) {
+    const row = el("button", "message-row");
+    row.type = "button";
+    row.dataset.messageId = message.id;
+    row.classList.toggle("is-selected", message.id === state.selectedMessageId);
+    row.classList.toggle("is-unread", message.state.unread);
+    const avatar = el("span", "sender-avatar", message.sender_name.split(" ").map((word) => word[0]).join("").slice(0, 2));
+    avatar.dataset.sender = message.sender.split("@")[1] || message.sender;
+    const sender = el("span", "message-sender");
+    sender.append(el("strong", "", message.sender_name), el("small", "", message.sender));
+    const topic = el("span", "message-topic");
+    topic.append(el("strong", "", message.subject), el("small", "", message.summary || message.preview));
+    const meta = el("span", "message-meta");
+    for (const label of message.labels.slice(0, 2)) {
+      const chip = el("span", "mini-label", label.name);
+      chip.style.setProperty("--label-color", label.color);
+      meta.append(chip);
     }
-  } finally {
-    appState.busy = false;
-  }
-  renderWorkspace();
-  revealOutcome();
-}
-
-function renderRun(run) {
-  const flow = element("div", "workflow-state");
-  flow.append(renderOutcome(run));
-  if (appState.presenterMode) flow.append(renderPresenterCue(run));
-
-  const unresolvedApproval = run.state.pending_approval && !run.state.approval_decision;
-  if (unresolvedApproval) flow.append(renderApproval(run));
-  if (run.state.plan) flow.append(renderPlan(run.state.plan, run.state.action_results || []));
-  if (run.state.pending_approval && !unresolvedApproval) flow.append(renderApproval(run));
-
-  const proof = element("details", "proof-disclosure");
-  proof.append(element("summary", "", "Inspect AI reasoning, source evidence, and durable execution trace"));
-  const proofBody = element("div", "proof-body");
-  if (run.state.analysis) proofBody.append(renderAnalysis(run.state.analysis, run.status));
-  proofBody.append(renderContext(run.state.context_hits || []));
-  proofBody.append(renderTimeline(run.events || []));
-  proofBody.append(renderSummary(run.summary));
-  proof.append(proofBody);
-  flow.append(proof);
-
-  if (["succeeded", "partial", "rejected", "failed"].includes(run.status)) {
-    flow.append(renderMemoryForm());
-  }
-  return flow;
-}
-
-function renderOutcome(run) {
-  const stage = demoStage(run);
-  const total = run.state.plan?.actions?.length || 0;
-  const succeeded = countResults(run, (result) => result.status === "succeeded");
-  const receipts = countResults(run, (result) => Boolean(result.receipt));
-  const safeSucceeded = countResults(run, (result) => (
-    result.status === "succeeded"
-    && run.state.plan?.actions?.find((action) => action.ordinal === result.ordinal)?.approval_required === false
-  ));
-  const highSucceeded = countResults(run, (result) => (
-    result.status === "succeeded"
-    && run.state.plan?.actions?.find((action) => action.ordinal === result.ordinal)?.approval_required === true
-  ));
-  const rejected = countResults(run, (result) => result.status === "rejected");
-  const retryable = countResults(run, (result) => result.status === "failed" && result.retryable);
-  const singleAttempt = countResults(run, (result) => result.status === "succeeded" && result.attempt === 1);
-  const retriedActions = countResults(run, (result) => result.status === "succeeded" && result.attempt > 1);
-  const waiting = run.state.pending_approval?.actions?.length || 0;
-
-  const content = {
-    approval: {
-      eyebrow: "Control boundary reached",
-      title: "Prepared and validated—without crossing the line.",
-      description: `${safeSucceeded} safe preparation steps are complete. ${waiting} external writes are blocked until you approve their exact final parameters.`,
-      metrics: [[safeSucceeded, "safe actions complete"], [waiting, "writes awaiting you"], [highSucceeded, "writes executed early"]],
-    },
-    verified: {
-      eyebrow: "Completed work",
-      title: "The email became verified action, not another chat answer.",
-      description: "The durable workflow resumed from approval, executed each authorized effect, and stored receipts that the UI can independently display.",
-      metrics: [[`${succeeded}/${total}`, "actions verified"], [highSucceeded, "authorized writes"], [receipts, "effect receipts"]],
-    },
-    recovered: {
-      eyebrow: "Recovery verified",
-      title: "Failed work recovered without replaying completed effects.",
-      description: "The existing run and its receipts were reused. Only the missing calendar effect retried; the already-sent email stayed on its original single attempt.",
-      metrics: [[singleAttempt, "actions stayed at 1 attempt"], [retriedActions, "action retried"], [`${receipts}/${total}`, "receipts verified"]],
-    },
-    recovery: {
-      eyebrow: "Safe recovery",
-      title: "Partial success is preserved; only failed work will retry.",
-      description: "Completed effects remain completed. The recovery control targets the retryable action and keeps earlier mail or calendar writes from being replayed.",
-      metrics: [[succeeded, "actions preserved"], [retryable, "retryable failure"], [run.summary.retry_count, "automatic retries recorded"]],
-    },
-    rejected: {
-      eyebrow: "Human control retained",
-      title: "Useful preparation stayed; rejected writes did not run.",
-      description: "ActMail can do the reading, grounding, drafting, and planning without silently taking external action after the user says no.",
-      metrics: [[safeSucceeded, "safe actions preserved"], [rejected, "writes rejected"], [highSucceeded, "rejected writes executed"]],
-    },
-    resume: {
-      eyebrow: "Durable checkpoint",
-      title: "The workflow can continue from its last safe boundary.",
-      description: "The same run remains active because creating a second run could duplicate an effect whose response was lost during a crash.",
-      metrics: [[succeeded, "actions preserved"], [1, "active run retained"], [receipts, "receipts recovered"]],
-    },
-    failed: {
-      eyebrow: "Bounded failure",
-      title: "The system stopped explicitly instead of claiming success.",
-      description: "The action ledger identifies the failed step, retry policy, and preserved results so recovery can be reasoned about from evidence.",
-      metrics: [[succeeded, "actions preserved"], [retryable, "retryable failures"], [receipts, "receipts retained"]],
-    },
-    planning: {
-      eyebrow: "Workflow active",
-      title: "ActMail is building a governed action packet.",
-      description: "Model output is being converted into validated domain objects before any tool policy is applied.",
-      metrics: [[0, "unapproved writes"], [0, "hidden actions"], [1, "durable run"]],
-    },
-  }[stage];
-
-  const section = element("section", "outcome-panel");
-  section.dataset.stage = stage;
-  section.append(element("p", "eyebrow", content.eyebrow), element("h3", "outcome-title", content.title), element("p", "outcome-description", content.description));
-  const metrics = element("dl", "outcome-metrics");
-  for (const [value, label] of content.metrics) {
-    const item = element("div", "outcome-metric");
-    item.append(element("dd", "", value), element("dt", "", label));
-    metrics.append(item);
-  }
-  section.append(metrics);
-  const checkpointPending = stage === "resume";
-  const failedActionRetry = ["recovery", "failed"].includes(stage) && retryable > 0;
-  if (checkpointPending || failedActionRetry) {
-    const retry = element("button", "action-button outcome-action", checkpointPending ? "Resume from checkpoint" : "Retry failed action only");
-    retry.type = "button";
-    retry.addEventListener("click", retryRun);
-    section.append(retry);
-  }
-  return section;
-}
-
-function renderAnalysis(analysis, status) {
-  const section = makeSection("Structured understanding", "The model response is useful only after it passes the typed domain schema.", status);
-  const grid = element("div", "analysis-grid");
-  appendLabeledValue(grid, "Intent", labelize(analysis.intent));
-  appendLabeledValue(grid, "Priority", labelize(analysis.priority));
-  appendLabeledValue(grid, "Confidence", `${Math.round(analysis.confidence * 100)}%`);
-  appendLabeledValue(grid, "Summary", analysis.summary, "analysis-item wide");
-  appendLabeledValue(grid, "Uncertainty", analysis.uncertainties?.join(" · ") || "None declared");
-  appendLabeledValue(grid, "People", analysis.entities?.people?.join(", ") || "None extracted");
-  appendLabeledValue(grid, "Project", analysis.entities?.project || "None extracted");
-  appendLabeledValue(grid, "Deadline", analysis.entities?.deadline || "None extracted");
-  appendLabeledValue(grid, "Meeting window", analysis.entities?.meeting_window || "None extracted");
-  section.append(grid);
-  return section;
-}
-
-function renderContext(hits) {
-  const section = makeSection("Grounding evidence", "The plan may cite only source IDs from this retrieved allowlist.", `${hits.length} sources`);
-  const list = element("ul", "context-list");
-  for (const hit of hits) {
-    const item = element("li", "context-item");
-    const top = element("div", "context-topline");
-    top.append(element("span", "context-title", hit.title), element("span", "tool-name", labelize(hit.source_type)));
-    item.append(top, element("p", "context-snippet", hit.snippet));
-    list.append(item);
-  }
-  if (!hits.length) list.append(element("li", "muted-copy", "No retrieval was required for this email."));
-  section.append(list);
-  return section;
-}
-
-function renderPlan(plan, results) {
-  const section = makeSection("Controlled action ledger", "AI proposed the steps; deterministic policy assigned the real risk and execution rule.", `${plan.actions.length} actions`);
-  section.append(element("p", "plan-goal", plan.goal));
-  section.append(element("p", "plan-rationale muted-copy", plan.rationale));
-  const list = element("ol", "action-list");
-  for (const action of plan.actions) {
-    const result = results.find((candidate) => candidate.ordinal === action.ordinal);
-    const item = element("li", "action-item");
-    const top = element("div", "action-topline");
-    top.append(
-      element("span", "action-purpose", `${action.ordinal + 1}. ${action.purpose}`),
-      element("span", "status-label", labelize(result?.status || "pending")),
-    );
-    item.append(top);
-    item.append(element("span", "tool-name", `${action.tool_args.tool} · ${labelize(action.authoritative_risk)} risk · ${action.approval_required ? "approval required" : "automatic"}`));
-    item.append(element("p", "action-rationale", action.rationale));
-    if (result?.error_code) item.append(element("p", "action-rationale", `${result.error_code} · retryable ${result.retryable ? "yes" : "no"}`));
-    if (result?.attempt > 0) item.append(element("p", "action-rationale", `${result.attempt} attempt${result.attempt === 1 ? "" : "s"}${result.deduplicated ? " · existing receipt recovered" : ""}`));
-    if (result?.receipt) {
-      const receipt = element("div", "action-receipt");
-      receipt.append(element("span", "meta-label", "Verified receipt"));
-      for (const [key, value] of Object.entries(result.receipt)) {
-        const row = element("div", "receipt-row");
-        row.append(
-          element("span", "receipt-key", labelize(key)),
-          element("span", "receipt-value", formatCompactValue(value)),
-        );
-        receipt.append(row);
+    if (message.state.starred) meta.append(icon("star"));
+    const time = el("time", "message-time", formatTime(message.received_at));
+    row.append(avatar, sender, topic, meta, time);
+    row.addEventListener("click", async () => {
+      state.selectedMessageId = message.id;
+      state.activeView = "inbox";
+      if (message.state.unread) {
+        try {
+          await api(`/api/mailbox/messages/${message.id}`, {
+            method: "PATCH",
+            body: JSON.stringify({ unread: false }),
+          });
+          message.state.unread = false;
+        } catch (error) {
+          showToast(error.message, "error");
+        }
       }
-      item.append(receipt);
-    }
-    list.append(item);
-  }
-  if (!plan.actions.length) list.append(element("li", "muted-copy", "No write action proposed."));
-  section.append(list);
-  return section;
-}
-
-function renderApproval(run) {
-  const request = run.state.pending_approval;
-  const resolved = Boolean(run.state.approval_decision);
-  const section = makeSection(
-    resolved ? "Exact authorization record" : "Control boundary: your approval required",
-    resolved ? "The immutable decision below is bound to this exact payload." : "Review the complete external writes. Any recipient, body, participant, or time change invalidates this approval.",
-    request.status,
-  );
-  section.classList.add("approval-card");
-  const list = element("ol", "approval-list");
-  for (const action of request.actions) {
-    const item = element("li", "approval-item");
-    item.append(element("span", "tool-name", `${action.tool} · ${action.risk} risk`));
-    item.append(element("p", "approval-purpose", action.purpose));
-    const payload = element("div", "approval-payload");
-    for (const [key, value] of Object.entries(action.args)) {
-      if (key === "tool") continue;
-      const row = element("div", "payload-row");
-      row.append(element("span", "meta-label", labelize(key)));
-      const rendered = Array.isArray(value) ? value.join(", ") : String(value);
-      row.append(element("span", "payload-value", rendered));
-      payload.append(row);
-    }
-    item.append(payload);
-    list.append(item);
-  }
-  section.append(list);
-  section.append(element("p", "approval-hash", `Payload hash · ${request.payload_hash}`));
-
-  if (!resolved && run.status === "awaiting_approval") {
-    const buttons = element("div", "button-row");
-    const approve = element("button", "action-button", "Approve exact actions");
-    const reject = element("button", "action-button", "Reject");
-    approve.type = reject.type = "button";
-    approve.addEventListener("click", () => submitDecision("approve"));
-    reject.addEventListener("click", () => submitDecision("reject"));
-    buttons.append(approve, reject);
-    section.append(buttons, element("p", "decision-note", "Approval covers only the displayed recipients, body, participants, and time."));
-  } else if (run.state.approval_decision) {
-    section.append(element("p", "decision-note", `Decision: ${labelize(run.state.approval_decision.decision)} · ${formatDate(run.state.approval_decision.decided_at)}`));
-  }
-
-  return section;
-}
-
-async function submitDecision(decision) {
-  const request = appState.run.state.pending_approval;
-  appState.busy = true;
-  setDecisionButtonsDisabled(true);
-  try {
-    const payload = await api(`/api/runs/${encodeURIComponent(appState.run.run_id)}/decision`, {
-      method: "POST",
-      body: JSON.stringify({
-        approval_id: request.approval_id,
-        payload_hash: request.payload_hash,
-        decision,
-      }),
+      renderAll();
     });
-    appState.run = payload.run;
-    if (decision === "approve" && appState.failureArmed) {
-      appState.failureArmed = false;
-      const failureButton = document.querySelector("#simulate-failure");
-      failureButton.disabled = true;
-      failureButton.textContent = "Recovery scenario used";
-    }
-    showToast(decision === "approve" ? "Exact actions approved and verified." : "Actions rejected. No high-risk write ran.");
-    renderWorkspace();
-    revealOutcome();
-  } catch (error) {
-    showToast(`${error.code || "ERROR"}: ${error.message}`);
-    if (error.runId) {
-      appState.run = (await api(`/api/runs/${encodeURIComponent(error.runId)}`)).run;
-      renderWorkspace();
-    } else {
-      setDecisionButtonsDisabled(false);
-    }
-  } finally {
-    appState.busy = false;
+    list.append(row);
   }
 }
 
-function setDecisionButtonsDisabled(disabled) {
-  for (const button of workspace.querySelectorAll(".approval-card button")) button.disabled = disabled;
-}
-
-async function retryRun() {
-  try {
-    const payload = await api(`/api/runs/${encodeURIComponent(appState.run.run_id)}/retry`, { method: "POST" });
-    appState.run = payload.run;
-    showToast("The run resumed safely without repeating completed writes.");
-    renderWorkspace();
-    revealOutcome();
-  } catch (error) {
-    showToast(`${error.code || "ERROR"}: ${error.message}`);
+function renderReader() {
+  const reader = qs("#reader-content");
+  reader.replaceChildren();
+  qs(".reader-toolbar").hidden = state.activeView !== "inbox" || !state.selectedMessageId;
+  if (state.activeView === "brief") {
+    reader.append(renderBrief());
+    return;
   }
+  if (state.activeView === "tasks") {
+    reader.append(renderTasks());
+    return;
+  }
+  if (state.activeView === "calendar") {
+    reader.append(renderCalendar());
+    return;
+  }
+  const message = getMessage();
+  if (!message) return;
+  reader.append(renderMessage(message));
+  qs("#star-message").classList.toggle("is-active", message.state.starred);
 }
 
-function renderTimeline(events) {
-  const section = makeSection("Durable execution trace", "Ordered, redacted node evidence shows where the workflow paused, resumed, and verified.", `${events.length} events`);
-  const list = element("ol", "event-list");
-  for (const event of events) {
-    const row = element("li", "event-row");
-    const copy = element("div");
-    copy.append(element("div", "event-node", `${event.sequence}. ${labelize(event.node)}`));
-    const detailParts = [labelize(event.status)];
-    if (event.details?.run_status) detailParts.push(`run ${labelize(event.details.run_status)}`);
-    if (event.details?.context_count !== undefined) detailParts.push(`${event.details.context_count} sources`);
-    copy.append(element("div", "event-details", detailParts.join(" · ")));
-    row.append(copy, element("span", "event-time", `${event.duration_ms.toFixed(1)} ms`));
+function renderMessage(message) {
+  const article = el("article", "message-reader");
+  const header = el("header", "message-title-block");
+  const titleRow = el("div", "reader-title-row");
+  titleRow.append(el("h1", "", message.subject));
+  const chips = el("div", "reader-labels");
+  for (const label of message.labels) {
+    const chip = el("span", "reader-label", label.name);
+    chip.style.setProperty("--label-color", label.color);
+    chips.append(chip);
+  }
+  titleRow.append(chips);
+  const sender = el("div", "sender-card");
+  const avatar = el("span", "reader-avatar", message.sender_name.split(" ").map((word) => word[0]).join("").slice(0, 2));
+  const senderCopy = el("div", "sender-copy");
+  senderCopy.append(el("strong", "", message.sender_name), el("span", "", `${message.sender} · to Fiona Lowe`));
+  sender.append(avatar, senderCopy, el("time", "", formatShortDate(message.received_at)));
+  header.append(titleRow, sender);
+  article.append(header);
+
+  const summary = el("section", "ai-summary-card");
+  const summaryHead = el("div", "card-kicker");
+  summaryHead.append(icon("sparkle"), el("strong", "", "AI summary"), el("span", "", message.ai_source));
+  summary.append(summaryHead, el("p", "summary-copy", message.summary));
+  if (message.summary_points.length) {
+    const points = el("ul", "summary-points");
+    message.summary_points.forEach((point) => points.append(el("li", "", point)));
+    summary.append(points);
+  }
+  article.append(summary);
+
+  if (message.tasks.length) article.append(renderThreadTasks(message));
+  const calendarEvent = state.mailbox.calendar.find((event) => event.message_id === message.id);
+  if (calendarEvent) article.append(renderCalendarCard(calendarEvent));
+
+  const body = el("section", "email-body");
+  message.body.split(/\n\n|(?<=\.)\s+(?=[A-Z])/).filter(Boolean).forEach((paragraph) => body.append(el("p", "", paragraph)));
+    if (message.attachments.length) {
+    const attachments = el("div", "attachment-list");
+    for (const attachment of message.attachments) {
+      const item = el("button", "attachment-chip");
+      item.type = "button";
+      item.append(icon("paperclip"), el("span", "", attachment.name), el("small", "", attachment.size));
+      item.addEventListener("click", () => showToast(`${attachment.name} is fixture metadata. Attachment contents are excluded from AI.`));
+      attachments.append(item);
+    }
+    body.append(attachments);
+  }
+  article.append(body);
+
+  if (message.packet.evidence.length || message.packet.run_map.length) article.append(renderAgentTrace(message));
+
+  const footer = el("footer", "message-actions");
+  for (const [mode, label, iconName] of [["reply", "Reply", "arrow-bend-up-left"], ["reply_all", "Reply all", "arrow-bend-up-left"], ["forward", "Forward", "arrow-bend-up-right"]]) {
+    const button = el("button", "secondary-button");
+    button.type = "button";
+    button.append(icon(iconName), el("span", "", label));
+    button.addEventListener("click", () => openCompose(mode, message));
+    footer.append(button);
+  }
+  article.append(footer);
+  return article;
+}
+
+function renderThreadTasks(message) {
+  const section = el("section", "task-agent-card");
+  const header = el("div", "task-agent-head");
+  header.append(icon("check-square"), el("div", ""));
+  qs("div", header).append(el("strong", "", "Task Agent"), el("span", "", "Live state linked to this conversation"));
+  section.append(header);
+  const list = el("div", "thread-task-list");
+  for (const task of message.tasks) {
+    const row = el("div", "thread-task");
+    const checkbox = el("button", "task-check");
+    checkbox.type = "button";
+    checkbox.classList.toggle("is-done", task.status === "done");
+    checkbox.append(icon(task.status === "done" ? "check" : "check-square"));
+    checkbox.addEventListener("click", () => setTaskStatus(task.task_id, task.status === "done" ? "open" : "done"));
+    const copy = el("div", "task-copy");
+    copy.append(el("strong", "", task.title), el("span", "", formatShortDate(task.due_at)));
+    const select = el("select", "task-status-select");
+    for (const value of ["open", "in_progress", "waiting", "scheduled", "done"]) {
+      const option = el("option", "", labelize(value));
+      option.value = value;
+      option.selected = value === task.status;
+      select.append(option);
+    }
+    select.addEventListener("change", () => setTaskStatus(task.task_id, select.value));
+    row.append(checkbox, copy, select);
     list.append(row);
   }
   section.append(list);
   return section;
 }
 
-function renderSummary(summary) {
-  const section = makeSection("Runtime & model accounting", "Deterministic fake-model usage, latency, retries, and estimated cost.", "offline");
-  const grid = element("div", "summary-grid");
-  const values = [
-    ["Duration", `${summary.total_duration_ms.toFixed(1)} ms`],
-    ["Model calls", summary.model_calls],
-    ["Input tokens", summary.input_tokens],
-    ["Output tokens", summary.output_tokens],
-    ["Retries", summary.retry_count],
-    ["Estimated cost", `$${summary.estimated_cost_usd.toFixed(4)}`],
-  ];
-  for (const [label, value] of values) {
-    const item = element("div", "summary-item");
-    item.append(element("span", "meta-label", label), element("strong", "", value));
-    grid.append(item);
+function renderCalendarCard(event) {
+  const card = el("section", "calendar-card");
+  const iconShell = el("span", "calendar-icon");
+  iconShell.append(icon("calendar-dots"));
+  const copy = el("div", "calendar-copy");
+  copy.append(el("span", "calendar-provider", "ActMail Calendar"), el("h2", "", event.title));
+  const facts = el("dl", "calendar-facts");
+  for (const [term, value] of [["When", `${formatShortDate(event.start)} – ${formatTime(event.end)}`], ["Participants", (event.participants || []).join(", ") || "Not set"], ["Status", labelize(event.status)]]) {
+    const row = el("div", "");
+    row.append(el("dt", "", term), el("dd", "", value));
+    facts.append(row);
   }
-  section.append(grid);
+  copy.append(facts);
+  card.append(iconShell, copy);
+  return card;
+}
+
+function renderAgentTrace(message) {
+  const details = el("details", "agent-trace");
+  const summary = el("summary", "");
+  summary.append(icon("flow-arrow"), el("span", "", "RAG evidence & LangGraph run"), el("b", "", message.packet.category === "ready_for_approval" ? "Waiting" : "Trace"));
+  details.append(summary);
+  const content = el("div", "trace-content");
+  const evidence = el("section", "trace-section");
+  evidence.append(el("h3", "", "Evidence allowlist"));
+  if (!message.packet.evidence.length) evidence.append(el("p", "muted-copy", "No external knowledge was required for this message."));
+  message.packet.evidence.forEach((hit) => {
+    const card = el("article", "evidence-row");
+    card.append(el("strong", "", hit.title || hit.source_id), el("span", "", hit.evidence_snippet || hit.snippet || "Retrieved evidence"));
+    evidence.append(card);
+  });
+  const run = el("section", "trace-section");
+  run.append(el("h3", "", "Durable run state"));
+  const stages = el("ol", "run-stages");
+  message.packet.run_map.forEach((stage) => {
+    const item = el("li", "");
+    item.dataset.status = stage.status;
+    item.append(el("span", "run-dot"), el("strong", "", stage.label), el("small", "", stage.duration_ms ? `${stage.duration_ms.toFixed(1)} ms` : stage.status));
+    stages.append(item);
+  });
+  run.append(stages);
+  content.append(evidence, run);
+  details.append(content);
+  return details;
+}
+
+function segmentedControl(items, current, onChange, className = "segmented-control") {
+  const control = el("div", className);
+  for (const [value, label] of items) {
+    const button = el("button", value === current ? "is-active" : "", label);
+    button.type = "button";
+    button.addEventListener("click", () => onChange(value));
+    control.append(button);
+  }
+  return control;
+}
+
+function workspaceHeader({ eyebrow, title, copy, controls = [] }) {
+  const header = el("header", "workspace-header glass-surface");
+  const text = el("div", "workspace-heading");
+  text.append(el("p", "eyebrow", eyebrow), el("h1", "", title), el("p", "", copy));
+  const actions = el("div", "workspace-header-actions");
+  controls.forEach((control) => actions.append(control));
+  header.append(text, actions);
+  return header;
+}
+
+function renderBrief() {
+  const wrapper = el("section", "workspace-view brief-view");
+  const tabs = segmentedControl(
+    [["overview", "Overview"], ["knowledge", "Knowledge"], ["health", "Health"], ["reports", "Reports"]],
+    state.briefView,
+    (value) => { state.briefView = value; renderReader(); },
+    "segmented-control brief-tabs",
+  );
+  const refresh = el("button", "glass-button");
+  refresh.type = "button";
+  refresh.append(icon("arrows-clockwise"), el("span", "", "Refresh intelligence"));
+  refresh.addEventListener("click", refreshMailboxAI);
+  wrapper.append(workspaceHeader({
+    eyebrow: "ActMail Knowledge Base",
+    title: "Your mailbox, maintained like a living wiki.",
+    copy: "ActMail treats mail as a knowledge base: linked knowledge with provenance, freshness, health checks, and periodic synthesis—not a pile of generated summaries.",
+    controls: [tabs, refresh],
+  }));
+  const content = el("div", "brief-workspace-content");
+  if (state.briefView === "overview") content.append(renderBriefOverview());
+  if (state.briefView === "knowledge") content.append(renderKnowledgeIndex());
+  if (state.briefView === "health") content.append(renderKnowledgeHealth());
+  if (state.briefView === "reports") content.append(renderPeriodicReports());
+  wrapper.append(content);
+  return wrapper;
+}
+
+function renderBriefOverview() {
+  const section = el("section", "brief-overview");
+  const metrics = state.mailbox.work_brief.metrics;
+  const metricGrid = el("div", "brief-metrics");
+  for (const [value, label, note] of [
+    [metrics.email_count || 12, "Indexed mail", "Source documents with stable IDs"],
+    [metrics.no_touch_count || 0, "Quietly resolved", "No manual touch required"],
+    [metrics.attention_count || 0, "Needs judgment", "Exact decisions, not more inbox"],
+    [metrics.safe_steps_completed || 0, "Verified steps", "Completed with receipts"],
+  ]) {
+    const card = el("article", "metric-card glass-surface");
+    card.append(el("strong", "", String(value)), el("span", "", label), el("small", "", note));
+    metricGrid.append(card);
+  }
+  section.append(metricGrid);
+  const split = el("div", "brief-overview-grid");
+  const missions = el("section", "knowledge-section glass-surface");
+  missions.append(el("div", "section-title-row"));
+  qs(".section-title-row", missions).append(el("div", ""), el("span", "section-count", `${state.mailbox.work_brief.missions.length} active`));
+  qs(".section-title-row > div", missions).append(el("h2", "", "Decision threads"), el("p", "", "Mail compiled into durable outcomes"));
+  const missionList = el("div", "mission-list");
+  for (const mission of state.mailbox.work_brief.missions) {
+    const card = el("button", "mission-row");
+    card.type = "button";
+    card.dataset.category = mission.category;
+    const number = el("span", "mission-number", mission.number || "");
+    const copy = el("span", "mission-row-copy");
+    copy.append(el("strong", "", mission.title), el("small", "", mission.outcome || mission.objective));
+    const meta = el("span", "mission-row-meta");
+    meta.append(el("span", "mission-state", labelize(mission.category)), el("small", "", `${mission.email_count || mission.packet_ids?.length || 0} sources`));
+    card.append(number, copy, meta, icon("arrow-right"));
+    card.addEventListener("click", () => {
+      state.selectedMessageId = mission.primary_email_id;
+      state.activeView = "inbox";
+      renderAll();
+    });
+    missionList.append(card);
+  }
+  missions.append(missionList);
+  const digest = el("section", "knowledge-section daily-digest glass-surface");
+  digest.append(el("span", "digest-date", "Wednesday · Aug 12"), el("h2", "", "What changed since yesterday"));
+  const digestList = el("ul", "digest-list");
+  [
+    "Project Alpha moved from evidence gathering to scheduling.",
+    "The Acme agreement remains blocked on one missing liability cap.",
+    `${metrics.no_touch_count || 0} informational messages were compressed without creating work.`,
+  ].forEach((item) => digestList.append(el("li", "", item)));
+  digest.append(digestList, el("p", "digest-provenance", "Built from 12 mail sources · 2 memories · indexed project knowledge"));
+  split.append(missions, digest);
+  section.append(split);
+
+  const foundation = el("div", "brief-foundation-grid");
+  const layers = el("section", "knowledge-section foundation-card glass-surface");
+  const layerHead = el("div", "section-title-row");
+  layerHead.append(el("div", ""), el("span", "section-count", "4 layers"));
+  qs("div", layerHead).append(el("h2", "", "Knowledge architecture"), el("p", "", "Separate source, memory, and run state so every answer can be traced"));
+  layers.append(layerHead);
+  const layerList = el("div", "knowledge-layer-list");
+  [
+    ["files", "Source mail", `${state.mailbox.messages.length} immutable documents`, "Indexed"],
+    ["database", "Project knowledge", `${state.mailbox.knowledge.indexed_threads} linked threads`, "Current"],
+    ["robot", "Confirmed memory", "2 user-approved preferences", "Controlled"],
+    ["flow-arrow", "Agent receipts", `${metrics.safe_steps_completed || 0} verified steps`, "Auditable"],
+  ].forEach(([iconName, name, detail, status]) => {
+    const row = el("article", "knowledge-layer-row");
+    const mark = el("span", "knowledge-layer-icon"); mark.append(icon(iconName));
+    const copy = el("div", ""); copy.append(el("strong", "", name), el("small", "", detail));
+    row.append(mark, copy, el("span", "layer-status", status)); layerList.append(row);
+  });
+  layers.append(layerList);
+
+  const maintenance = el("section", "knowledge-section foundation-card glass-surface");
+  maintenance.append(el("h2", "", "Wiki maintenance loop"), el("p", "", "A durable cycle keeps the mailbox useful after the first summary."));
+  const maintenanceList = el("ol", "maintenance-list");
+  [
+    ["Ingest", "Normalize new mail and preserve source identity", "12/12"],
+    ["Link", "Connect people, projects, decisions, and tasks", "10/12"],
+    ["Distill", "Promote only stable, reusable knowledge", "2 memories"],
+    ["Review", "Surface stale or unsupported claims for judgment", "2 queued"],
+  ].forEach(([name, detail, result], index) => {
+    const item = el("li", "maintenance-step");
+    item.append(el("span", "maintenance-index", String(index + 1).padStart(2, "0")), el("div", ""), el("b", "", result));
+    qs("div", item).append(el("strong", "", name), el("small", "", detail)); maintenanceList.append(item);
+  });
+  maintenance.append(maintenanceList);
+
+  const readiness = el("section", "knowledge-section foundation-card retrieval-card glass-surface");
+  readiness.append(el("p", "eyebrow", "Retrieval readiness"), el("h2", "", "Answers stay grounded"));
+  const score = el("div", "retrieval-score"); score.append(el("strong", "", "92%"), el("span", "", "source coverage"));
+  readiness.append(score, el("p", "", "ActMail retrieves an allowlisted evidence set before DeepSeek proposes an answer. Attachments remain outside model context."));
+  const readinessActions = el("div", "readiness-actions");
+  const healthButton = el("button", "secondary-button"); healthButton.type = "button"; healthButton.append(icon("heartbeat"), el("span", "", "Open health"));
+  healthButton.addEventListener("click", () => { state.briefView = "health"; renderReader(); });
+  const reportButton = el("button", "secondary-button"); reportButton.type = "button"; reportButton.append(icon("article"), el("span", "", "View reports"));
+  reportButton.addEventListener("click", () => { state.briefView = "reports"; renderReader(); });
+  readinessActions.append(healthButton, reportButton); readiness.append(readinessActions);
+
+  foundation.append(layers, maintenance, readiness);
+  section.append(foundation);
   return section;
 }
 
-function renderMemoryForm() {
-  const section = makeSection("Confirmed memory", "Nothing is remembered automatically. Save only an explicit preference you want reused.", "user controlled");
-  const form = element("form", "memory-form");
-  const input = element("input");
-  input.name = "preference";
-  input.maxLength = 500;
-  input.placeholder = "Example: Prefer meetings after 10:00 local time.";
-  input.setAttribute("aria-label", "Preference to remember");
-  const button = element("button", "action-button", "Save confirmed preference");
-  button.type = "submit";
-  form.append(input, button);
+function renderKnowledgeIndex() {
+  const layout = el("section", "knowledge-index-layout");
+  const library = el("section", "knowledge-section glass-surface");
+  const title = el("div", "section-title-row");
+  title.append(el("div", ""), el("span", "section-count", `${state.mailbox.knowledge.indexed_threads} threads`));
+  qs("div", title).append(el("h2", "", "Knowledge collections"), el("p", "", "Every collection preserves source mail and retrieval evidence"));
+  library.append(title);
+  const collections = el("div", "collection-list");
+  const collectionData = [
+    ["files", "Mail documents", state.mailbox.knowledge.mail_items, "Immutable source text and thread history"],
+    ["database", "Project knowledge", 4, "LanceDB-indexed policies, briefs, and decisions"],
+    ["robot", "Confirmed memory", 2, "User-approved preferences, never silently inferred"],
+  ];
+  collectionData.forEach(([iconName, name, count, note]) => {
+    const row = el("article", "collection-row");
+    const mark = el("span", "collection-icon"); mark.append(icon(iconName));
+    const copy = el("div", ""); copy.append(el("strong", "", name), el("small", "", note));
+    row.append(mark, copy, el("b", "", String(count)));
+    collections.append(row);
+  });
+  library.append(collections);
+  const topics = el("section", "knowledge-section glass-surface");
+  const topicTitle = el("div", "section-title-row");
+  topicTitle.append(el("div", ""), el("span", "section-count", "Live taxonomy"));
+  qs("div", topicTitle).append(el("h2", "", "Linked topics"), el("p", "", "Open a topic to inspect its supporting mail"));
+  topics.append(topicTitle);
+  const topicList = el("div", "topic-list");
+  for (const label of state.mailbox.smart_labels) {
+    const matches = state.mailbox.messages.filter((message) => hasLabel(message, label.label_id));
+    const item = el("button", "topic-row"); item.type = "button";
+    const dot = el("span", "label-dot"); dot.style.setProperty("--label-color", label.color);
+    const copy = el("div", ""); copy.append(el("strong", "", label.name), el("small", "", label.prompt));
+    item.append(dot, copy, el("b", "", `${matches.length} mail`), icon("arrow-right"));
+    item.addEventListener("click", () => {
+      state.activeTab = label.label_id; state.activeView = "inbox"; state.selectedMessageId = null; renderAll();
+    });
+    topicList.append(item);
+  }
+  topics.append(topicList);
+  layout.append(library, topics);
+  return layout;
+}
+
+function renderKnowledgeHealth() {
+  const total = Math.max(1, state.mailbox.messages.length);
+  const summarized = state.mailbox.messages.filter((message) => Boolean(message.summary)).length;
+  const labeled = state.mailbox.messages.filter((message) => message.labels.length).length;
+  const linked = state.mailbox.messages.filter((message) => message.tasks.length || message.packet.evidence.length).length;
+  const checks = [
+    ["Summary coverage", summarized, total, "Every document should explain itself before opening"],
+    ["Taxonomy coverage", labeled, total, "Messages linked to at least one Smart Label"],
+    ["Action linkage", linked, total, "Mail connected to a task or retrieved evidence"],
+    ["Provider readiness", state.mailbox.provider.configured ? 1 : 0, 1, state.mailbox.provider.configured ? `Live on ${state.mailbox.provider.model}` : "DeepSeek BYOK is not connected"],
+  ];
+  const average = Math.round(checks.reduce((sum, [, value, max]) => sum + (value / max) * 100, 0) / checks.length);
+  const layout = el("section", "health-layout");
+  const score = el("article", "health-score-card glass-surface");
+  score.append(el("span", "health-label", "Knowledge health"), el("strong", "", String(average)), el("small", "", "Overall index confidence"));
+  const status = el("span", "health-status", average >= 80 ? "Healthy" : average >= 60 ? "Needs attention" : "Incomplete");
+  score.append(status);
+  const list = el("section", "health-checks glass-surface");
+  list.append(el("h2", "", "Index checks"), el("p", "", "Health is derived from coverage and provenance—not a model confidence score."));
+  for (const [name, value, max, note] of checks) {
+    const percent = Math.round((value / max) * 100);
+    const row = el("article", "health-check-row");
+    const head = el("div", ""); head.append(el("strong", "", name), el("span", "", `${percent}%`));
+    const meter = el("div", "health-meter"); const fill = el("span", ""); fill.style.width = `${percent}%`; meter.append(fill);
+    row.append(head, meter, el("small", "", note)); list.append(row);
+  }
+  const gaps = el("section", "health-gaps glass-surface");
+  gaps.append(el("h2", "", "Maintenance queue"));
+  const gapItems = [
+    ["heartbeat", `${total - linked} weakly-linked messages`, "Review sources without tasks or evidence"],
+    ["flag", `${state.mailbox.tasks.filter((task) => !task.due_at && task.status !== "done").length} tasks without dates`, "Add a date so Calendar can maintain the commitment"],
+    ["article", `${state.mailbox.messages.filter((message) => message.ai_source !== state.mailbox.provider.model).length} baseline summaries`, "Refresh with live BYOK when appropriate"],
+  ];
+  gapItems.forEach(([iconName, title, note]) => {
+    const row = el("article", "gap-row"); const mark = el("span", ""); mark.append(icon(iconName));
+    const copy = el("div", ""); copy.append(el("strong", "", title), el("small", "", note)); row.append(mark, copy); gaps.append(row);
+  });
+  layout.append(score, list, gaps);
+  return layout;
+}
+
+function renderPeriodicReports() {
+  const section = el("section", "reports-layout");
+  const period = segmentedControl([["week", "This week"], ["month", "This month"]], state.briefPeriod, (value) => { state.briefPeriod = value; renderReader(); });
+  const summary = el("article", "report-lead glass-surface");
+  summary.append(el("div", "report-lead-head"));
+  qs(".report-lead-head", summary).append(el("div", ""), period);
+  qs(".report-lead-head > div", summary).append(el("p", "eyebrow", "Periodic synthesis"), el("h2", "", state.briefPeriod === "week" ? "Week of August 10" : "August 2026"));
+  summary.append(el("p", "report-summary", state.briefPeriod === "week"
+    ? "Project work dominated the week: Alpha is ready to schedule, while Acme is correctly blocked until legal evidence arrives. Most operational mail required no touch."
+    : "The mailbox is shifting from reactive triage toward maintained project knowledge. Decisions are increasingly linked to evidence and persistent tasks."));
+  const facts = el("div", "report-facts");
+  const metrics = state.mailbox.work_brief.metrics;
+  [[metrics.reclaimed_minutes || 210, "minutes reclaimed"], [metrics.attention_count || 0, "decisions surfaced"], [metrics.evidence_protected_count || 0, "unsafe actions blocked"]].forEach(([value, label]) => {
+    const fact = el("div", ""); fact.append(el("strong", "", String(value)), el("span", "", label)); facts.append(fact);
+  });
+  summary.append(facts, el("small", "report-source", "Compiled from immutable mail sources, confirmed memory, and workflow receipts."));
+  const timeline = el("section", "report-timeline glass-surface");
+  timeline.append(el("h2", "", "Knowledge changes"));
+  const changes = [
+    ["Today", "Project Alpha became an actionable scheduling thread", "3 linked mail · 2 confirmed preferences"],
+    ["Yesterday", "Acme review was protected by the evidence guard", "Liability cap remains unresolved"],
+    ["Mon", "Release and policy updates were compressed", "No external action created"],
+  ];
+  changes.forEach(([date, title, note]) => {
+    const row = el("article", "report-change"); row.append(el("time", "", date), el("div", ""));
+    qs("div", row).append(el("strong", "", title), el("small", "", note)); timeline.append(row);
+  });
+  section.append(summary, timeline);
+  return section;
+}
+
+function taskMatchesFilter(task) {
+  const today = new Date();
+  const due = task.due_at ? new Date(task.due_at) : null;
+  if (state.taskFilter === "today") return due && due.toDateString() === today.toDateString();
+  if (state.taskFilter === "scheduled") return Boolean(due);
+  if (state.taskFilter === "flagged") return task.flagged;
+  return true;
+}
+
+function clearTaskDragState() {
+  qsa(".task-card.is-dragging").forEach((card) => card.classList.remove("is-dragging"));
+  qsa(".task-column.is-drag-target").forEach((column) => column.classList.remove("is-drag-target"));
+  state.draggedTaskId = null;
+  state.draggedTaskStatus = null;
+  state.nativeTaskDrag = false;
+}
+
+function renderTasks() {
+  const wrapper = el("section", "workspace-view tasks-view");
+  const filters = segmentedControl([["all", "All"], ["today", "Today"], ["scheduled", "Scheduled"], ["flagged", "Flagged"]], state.taskFilter, (value) => { state.taskFilter = value; renderReader(); });
+  const addButton = el("button", "glass-button"); addButton.type = "button"; addButton.append(icon("plus"), el("span", "", "New task"));
+  addButton.addEventListener("click", () => qs("#task-quick-title")?.focus());
+  wrapper.append(workspaceHeader({
+    eyebrow: "Task Agent · user edits always win",
+    title: "Work that stays current with the conversation.",
+    copy: "Drag cards between states, add reminders, set priority, keep notes, and jump back to the source message without losing the board.",
+    controls: [filters, addButton],
+  }));
+  const quick = el("form", "task-quick-add glass-surface");
+  const quickInput = el("input"); quickInput.id = "task-quick-title"; quickInput.placeholder = "Add a reminder…"; quickInput.required = true;
+  const quickDate = el("input"); quickDate.type = "datetime-local"; quickDate.setAttribute("aria-label", "Due date");
+  const quickFlag = el("label", "task-quick-flag"); const flagInput = el("input"); flagInput.type = "checkbox"; quickFlag.append(flagInput, icon("flag"), el("span", "", "Flag"));
+  const submit = el("button", "primary-button", "Add task"); submit.type = "submit";
+  quick.append(icon("plus-circle"), quickInput, quickDate, quickFlag, submit);
+  quick.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    try {
+      await api("/api/mailbox/tasks", { method: "POST", body: JSON.stringify({ title: quickInput.value.trim(), due_at: quickDate.value ? new Date(quickDate.value).toISOString() : null, flagged: flagInput.checked, list_name: "Inbox" }) });
+      await loadMailbox(); showToast("Reminder added to the board.", "success");
+    } catch (error) { showToast(error.message, "error"); }
+  });
+  wrapper.append(quick);
+
+  const boardShell = el("div", "task-board-shell");
+  const board = el("div", "task-board");
+  const groups = [["open", "Inbox"], ["in_progress", "In progress"], ["waiting", "Waiting"], ["scheduled", "Scheduled"], ["done", "Done"]];
+  for (const [status, title] of groups) {
+    const column = el("section", "task-column"); column.dataset.status = status;
+    const tasks = state.mailbox.tasks.filter((task) => task.status === status && taskMatchesFilter(task));
+    const head = el("header", "task-column-head");
+    const label = el("div", ""); label.append(el("span", "status-dot"), el("h2", "", title)); head.append(label, el("span", "", String(tasks.length))); column.append(head);
+    column.addEventListener("dragover", (event) => { event.preventDefault(); column.classList.add("is-drag-target"); });
+    column.addEventListener("dragleave", () => column.classList.remove("is-drag-target"));
+    column.addEventListener("drop", async (event) => {
+      event.preventDefault(); column.classList.remove("is-drag-target");
+      if (state.draggedTaskId) await setTaskStatus(state.draggedTaskId, status);
+    });
+    column.addEventListener("pointerenter", () => {
+      if (state.draggedTaskId && !state.nativeTaskDrag && state.draggedTaskStatus !== status) column.classList.add("is-drag-target");
+    });
+    column.addEventListener("pointerleave", () => {
+      if (!state.nativeTaskDrag) column.classList.remove("is-drag-target");
+    });
+    column.addEventListener("pointerup", async () => {
+      if (!state.draggedTaskId || state.nativeTaskDrag) return;
+      const taskId = state.draggedTaskId;
+      const moved = state.draggedTaskStatus !== status;
+      if (moved) state.ignoreTaskClick = taskId;
+      clearTaskDragState();
+      if (moved) await setTaskStatus(taskId, status);
+    });
+    if (!tasks.length) column.append(el("p", "empty-column", "Drop a reminder here"));
+    for (const task of tasks) column.append(renderTaskCard(task));
+    board.append(column);
+  }
+  boardShell.append(board);
+  if (state.selectedTaskId) {
+    const task = state.mailbox.tasks.find((item) => item.task_id === state.selectedTaskId);
+    if (task) boardShell.append(renderTaskInspector(task));
+  }
+  wrapper.append(boardShell);
+  return wrapper;
+}
+
+function renderTaskCard(task) {
+  const message = getMessage(task.message_id);
+  const card = el("article", "task-card"); card.draggable = true; card.dataset.priority = task.priority;
+  card.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    state.draggedTaskId = task.task_id;
+    state.draggedTaskStatus = task.status;
+    card.classList.add("is-dragging");
+  });
+  card.addEventListener("pointercancel", clearTaskDragState);
+  card.addEventListener("dragstart", () => { state.draggedTaskId = task.task_id; state.draggedTaskStatus = task.status; state.nativeTaskDrag = true; card.classList.add("is-dragging"); });
+  card.addEventListener("dragend", clearTaskDragState);
+  card.addEventListener("click", (event) => {
+    if (state.ignoreTaskClick === task.task_id) { event.preventDefault(); state.ignoreTaskClick = null; return; }
+    state.selectedTaskId = task.task_id; renderReader();
+  });
+  const top = el("div", "task-card-top");
+  top.append(el("span", "task-source", task.source.startsWith("ai:") ? "DeepSeek" : task.source === "manual" ? "Personal" : "Thread agent"));
+  if (task.flagged) top.append(icon("flag"));
+  card.append(top, el("h3", "", task.title));
+  if (message) card.append(el("p", "task-mail-link", message.subject));
+  if (task.notes) card.append(el("p", "task-notes-preview", task.notes));
+  const footer = el("footer", "task-card-footer");
+  footer.append(el("time", "", formatShortDate(task.due_at)), el("span", "task-priority", task.priority === "none" ? "No priority" : labelize(task.priority)));
+  card.append(footer);
+  return card;
+}
+
+function localDateTimeValue(value) {
+  if (!value) return "";
+  const date = new Date(value); const offset = date.getTimezoneOffset();
+  return new Date(date.getTime() - offset * 60000).toISOString().slice(0, 16);
+}
+
+function renderTaskInspector(task) {
+  const panel = el("aside", "task-inspector glass-surface");
+  const head = el("header", "inspector-header");
+  const title = el("div", ""); title.append(el("p", "eyebrow", "Reminder details"), el("h2", "", task.title));
+  const close = el("button", "icon-button"); close.type = "button"; close.append(icon("x")); close.addEventListener("click", () => { state.selectedTaskId = null; renderReader(); });
+  head.append(title, close); panel.append(head);
+  const form = el("form", "task-detail-form");
+  const titleField = el("label", "field-label"); titleField.append(el("span", "", "Title")); const titleInput = el("input"); titleInput.value = task.title; titleField.append(titleInput);
+  const notesField = el("label", "field-label"); notesField.append(el("span", "", "Notes")); const notes = el("textarea"); notes.rows = 5; notes.value = task.notes || ""; notes.placeholder = "Add links, context, or a checklist note"; notesField.append(notes);
+  const dueField = el("label", "field-label"); dueField.append(el("span", "", "Date & time")); const due = el("input"); due.type = "datetime-local"; due.value = localDateTimeValue(task.due_at); dueField.append(due);
+  const statusField = el("label", "field-label"); statusField.append(el("span", "", "Status")); const status = el("select"); ["open", "in_progress", "waiting", "scheduled", "done"].forEach((value) => { const option = el("option", "", labelize(value)); option.value = value; option.selected = value === task.status; status.append(option); }); statusField.append(status);
+  const priorityField = el("label", "field-label"); priorityField.append(el("span", "", "Priority")); const priority = el("select"); ["none", "low", "medium", "high"].forEach((value) => { const option = el("option", "", labelize(value)); option.value = value; option.selected = value === task.priority; priority.append(option); }); priorityField.append(priority);
+  const flag = el("label", "check-field"); const flagged = el("input"); flagged.type = "checkbox"; flagged.checked = task.flagged; flag.append(flagged, icon("flag"), el("span", "", "Flag this reminder"));
+  const provenance = el("section", "task-provenance"); provenance.append(el("strong", "", "Source & control"), el("p", "", task.user_override ? "You edited this task. Your state overrides future agent suggestions." : `Maintained by ${task.source}. Any edit you make becomes authoritative.`));
+  if (getMessage(task.message_id)) {
+    const source = el("button", "secondary-button"); source.type = "button"; source.append(icon("envelope-simple"), el("span", "", "Open source message")); source.addEventListener("click", () => { state.selectedMessageId = task.message_id; state.activeView = "inbox"; renderAll(); }); provenance.append(source);
+  }
+  const actions = el("footer", "inspector-actions"); const remove = el("button", "danger-button", "Delete"); remove.type = "button"; const save = el("button", "primary-button", "Save reminder"); save.type = "submit"; actions.append(remove, save);
+  form.append(titleField, notesField, dueField, statusField, priorityField, flag, provenance, actions);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const content = input.value.trim();
-    if (!content) return;
     try {
-      const payload = await api("/api/memories", { method: "POST", body: JSON.stringify({ content }) });
-      const existing = appState.memories.findIndex((item) => item.memory_id === payload.memory.memory_id);
-      if (existing >= 0) appState.memories[existing] = payload.memory;
-      else appState.memories.push(payload.memory);
-      input.value = "";
-      showToast("Preference saved. Replaying the same request will not duplicate it.");
-      renderWorkspace();
-    } catch (error) {
-      showToast(`${error.code || "ERROR"}: ${error.message}`);
+      await api(`/api/mailbox/tasks/${task.task_id}`, { method: "PATCH", body: JSON.stringify({ title: titleInput.value.trim(), notes: notes.value, due_at: due.value ? new Date(due.value).toISOString() : null, status: status.value, priority: priority.value, flagged: flagged.checked }) });
+      await loadMailbox(); showToast("Reminder updated. Your edit now overrides the agent.", "success");
+    } catch (error) { showToast(error.message, "error"); }
+  });
+  remove.addEventListener("click", async () => {
+    try { await api(`/api/mailbox/tasks/${task.task_id}`, { method: "DELETE" }); state.selectedTaskId = null; await loadMailbox(); showToast("Reminder deleted."); }
+    catch (error) { showToast(error.message, "error"); }
+  });
+  panel.append(form); return panel;
+}
+
+function calendarItems() {
+  const events = state.mailbox.calendar.map((event) => ({ ...event, id: event.event_id, type: "event" }));
+  const reminders = state.mailbox.tasks.filter((task) => task.due_at).map((task) => ({
+    id: task.task_id, type: "task", title: task.title, start: task.due_at, end: task.due_at,
+    status: task.status, message_id: task.message_id, source: task.source,
+  }));
+  return [...events, ...reminders];
+}
+
+function dateKey(value) {
+  const date = value instanceof Date ? value : new Date(value);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function addCalendarMonths(amount) {
+  const cursor = new Date(state.calendarCursor); cursor.setMonth(cursor.getMonth() + amount); state.calendarCursor = cursor; renderReader();
+}
+
+function renderCalendar() {
+  const wrapper = el("section", "workspace-view calendar-view");
+  const nav = el("div", "calendar-nav");
+  const previous = el("button", "icon-button"); previous.type = "button"; previous.append(icon("arrow-left")); previous.addEventListener("click", () => addCalendarMonths(-1));
+  const today = el("button", "glass-button", "Today"); today.type = "button"; today.addEventListener("click", () => { state.calendarCursor = new Date(); renderReader(); });
+  const next = el("button", "icon-button"); next.type = "button"; next.append(icon("arrow-right")); next.addEventListener("click", () => addCalendarMonths(1));
+  nav.append(previous, today, next);
+  const views = segmentedControl([["month", "Month"], ["week", "Week"], ["day", "Day"]], state.calendarView, (value) => { state.calendarView = value; renderReader(); });
+  wrapper.append(workspaceHeader({
+    eyebrow: "Built-in Calendar · mail + reminders",
+    title: new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" }).format(state.calendarCursor),
+    copy: "See proposed events and personal reminders together. Mail remains the source; Calendar maintains the commitment.",
+    controls: [nav, views],
+  }));
+  const shell = el("div", "calendar-shell");
+  if (state.calendarView === "month") shell.append(renderMonthCalendar());
+  if (state.calendarView === "week") shell.append(renderWeekCalendar());
+  if (state.calendarView === "day") shell.append(renderDayCalendar());
+  const selected = calendarItems().find((item) => item.id === state.selectedCalendarItemId);
+  if (selected) shell.append(renderCalendarInspector(selected));
+  wrapper.append(shell); return wrapper;
+}
+
+function renderMonthCalendar() {
+  const month = el("section", "calendar-month glass-surface");
+  ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].forEach((day) => month.append(el("div", "calendar-weekday", day)));
+  const cursor = new Date(state.calendarCursor.getFullYear(), state.calendarCursor.getMonth(), 1);
+  const gridStart = new Date(cursor); gridStart.setDate(1 - cursor.getDay());
+  const items = calendarItems(); const todayKey = dateKey(new Date());
+  for (let index = 0; index < 42; index += 1) {
+    const date = new Date(gridStart); date.setDate(gridStart.getDate() + index);
+    const cell = el("div", "calendar-month-day"); cell.classList.toggle("is-outside", date.getMonth() !== cursor.getMonth()); cell.classList.toggle("is-today", dateKey(date) === todayKey);
+    const dateButton = el("button", "calendar-date", String(date.getDate())); dateButton.type = "button"; dateButton.addEventListener("click", () => { state.calendarCursor = date; state.calendarView = "day"; renderReader(); }); cell.append(dateButton);
+    items.filter((item) => dateKey(item.start) === dateKey(date)).slice(0, 3).forEach((item) => cell.append(calendarItemButton(item)));
+    const overflow = items.filter((item) => dateKey(item.start) === dateKey(date)).length - 3;
+    if (overflow > 0) cell.append(el("span", "calendar-more", `+${overflow} more`));
+    month.append(cell);
+  }
+  return month;
+}
+
+function calendarItemButton(item) {
+  const button = el("button", `calendar-item calendar-item-${item.type}`); button.type = "button"; button.dataset.status = item.status;
+  button.append(el("time", "", formatTime(item.start)), el("span", "", item.title));
+  button.addEventListener("click", (event) => { event.stopPropagation(); state.selectedCalendarItemId = item.id; renderReader(); });
+  return button;
+}
+
+function renderWeekCalendar() {
+  const week = el("section", "calendar-week-view glass-surface");
+  const start = new Date(state.calendarCursor); start.setDate(start.getDate() - start.getDay());
+  const items = calendarItems();
+  for (let index = 0; index < 7; index += 1) {
+    const date = new Date(start); date.setDate(start.getDate() + index);
+    const column = el("div", "calendar-week-column"); column.classList.toggle("is-today", dateKey(date) === dateKey(new Date()));
+    const head = el("header", ""); head.append(el("span", "", new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(date)), el("strong", "", String(date.getDate()))); column.append(head);
+    const dayItems = items.filter((item) => dateKey(item.start) === dateKey(date));
+    if (!dayItems.length) column.append(el("p", "calendar-empty", "No commitments"));
+    dayItems.forEach((item) => column.append(calendarItemButton(item))); week.append(column);
+  }
+  return week;
+}
+
+function renderDayCalendar() {
+  const day = el("section", "calendar-day-view glass-surface");
+  const heading = el("header", "day-view-heading"); heading.append(el("span", "", new Intl.DateTimeFormat(undefined, { weekday: "long" }).format(state.calendarCursor)), el("strong", "", new Intl.DateTimeFormat(undefined, { month: "long", day: "numeric" }).format(state.calendarCursor))); day.append(heading);
+  const items = calendarItems().filter((item) => dateKey(item.start) === dateKey(state.calendarCursor));
+  const timeline = el("div", "day-timeline");
+  for (let hour = 8; hour <= 18; hour += 1) {
+    const row = el("div", "timeline-hour"); row.append(el("time", "", `${String(hour).padStart(2, "0")}:00`), el("div", ""));
+    items.filter((item) => new Date(item.start).getHours() === hour).forEach((item) => qs("div", row).append(calendarItemButton(item))); timeline.append(row);
+  }
+  if (!items.length) timeline.append(el("p", "calendar-day-empty", "No events or reminders on this day.")); day.append(timeline); return day;
+}
+
+function renderCalendarInspector(item) {
+  const panel = el("aside", "calendar-inspector glass-surface");
+  const head = el("header", "inspector-header"); const copy = el("div", ""); copy.append(el("p", "eyebrow", item.type === "task" ? "Reminder" : "Mail event"), el("h2", "", item.title));
+  const close = el("button", "icon-button"); close.type = "button"; close.append(icon("x")); close.addEventListener("click", () => { state.selectedCalendarItemId = null; renderReader(); }); head.append(copy, close); panel.append(head);
+  const facts = el("dl", "calendar-inspector-facts");
+  [["When", formatShortDate(item.start)], ["Status", labelize(item.status)], ["Source", item.type === "task" ? labelize(item.source) : "Governed mail workflow"]].forEach(([term, value]) => { const row = el("div", ""); row.append(el("dt", "", term), el("dd", "", value)); facts.append(row); }); panel.append(facts);
+  if (getMessage(item.message_id)) { const source = el("button", "secondary-button"); source.type = "button"; source.append(icon("envelope-simple"), el("span", "", "Open source mail")); source.addEventListener("click", () => { state.selectedMessageId = item.message_id; state.activeView = "inbox"; renderAll(); }); panel.append(source); }
+  return panel;
+}
+
+async function setTaskStatus(taskId, status) {
+  try {
+    await api(`/api/mailbox/tasks/${taskId}`, { method: "PATCH", body: JSON.stringify({ status }) });
+    await loadMailbox();
+    showToast("Task updated. Your manual status now overrides the agent.");
+  } catch (error) {
+    showToast(error.message, "error");
+  }
+}
+
+async function updateSelectedMessage(changes, success) {
+  const message = getMessage();
+  if (!message) return;
+  try {
+    await api(`/api/mailbox/messages/${message.id}`, { method: "PATCH", body: JSON.stringify(changes) });
+    Object.assign(message.state, changes);
+    renderAll();
+    if (success) showToast(success);
+  } catch (error) {
+    showToast(error.message, "error");
+  }
+}
+
+function openCompose(mode = "compose", message = null) {
+  state.compose = { mode, emailId: message?.id || null, draftId: null, attachments: [], ai: null };
+  qs("#compose-mode-label").textContent = labelize(mode === "compose" ? "new message" : mode);
+  qs("#compose-to").value = mode === "forward" ? "" : message?.sender || "";
+  qs("#compose-cc").value = "";
+  qs("#compose-bcc").value = "";
+  qs("#compose-subject").value = message ? `${mode === "forward" ? "Fwd" : "Re"}: ${message.subject.replace(/^(Re|Fwd):\s*/i, "")}` : "";
+  qs("#compose-intent").value = "";
+  const signature = "Best,\nFiona";
+  qs("#compose-body").value = mode === "forward" && message
+    ? `${signature}\n\n---------- Forwarded message ----------\nFrom: ${message.sender}\nSubject: ${message.subject}\n\n${message.body}`
+    : `\n\n${signature}`;
+  qs("#schedule-send").value = "";
+  qs("#compose-evidence").hidden = true;
+  renderComposeAttachments();
+  qs("#compose-dialog").showModal();
+  qs("#compose-intent").focus();
+}
+
+function openAnchoredDialog(dialogId, origin) {
+  const dialog = qs(`#${dialogId}`);
+  qsa("dialog.anchored-dialog[open]").forEach((item) => {
+    if (item !== dialog) item.close();
+  });
+  dialog.dataset.origin = origin;
+  if (!dialog.open) dialog.show();
+}
+
+function composePayload(operation = "generate", selectedText = "") {
+  return {
+    email_id: state.compose.emailId,
+    mode: state.compose.mode,
+    intent: qs("#compose-intent").value.trim(),
+    style: qs("#compose-style").value,
+    language: qs("#compose-language").value,
+    operation,
+    current_body: qs("#compose-body").value,
+    selected_text: selectedText,
+    to: parseAddresses(qs("#compose-to").value),
+    cc: parseAddresses(qs("#compose-cc").value),
+    bcc: parseAddresses(qs("#compose-bcc").value),
+    subject: qs("#compose-subject").value.trim(),
+    attachments: state.compose.attachments.map((item) => item.name),
+    signature: "Best,\nFiona",
+  };
+}
+
+async function generateDraft(operation = "generate") {
+  if (!state.mailbox.provider.configured) {
+    showToast("Connect DeepSeek from the lower-left Settings button before using AI writing.");
+    return;
+  }
+  const editor = qs("#compose-body");
+  const selectedText = editor.value.slice(editor.selectionStart, editor.selectionEnd);
+  if (operation !== "generate" && !editor.value.trim()) {
+    showToast("Generate or type a draft before transforming it.");
+    return;
+  }
+  setBusy(true, "DeepSeek is writing");
+  qs("#compose-ai-state").textContent = "DeepSeek is writing…";
+  try {
+    const { result } = await api("/api/mailbox/compose/generate", {
+      method: "POST",
+      body: JSON.stringify(composePayload(operation, selectedText)),
+    });
+    if (operation === "generate") {
+      state.compose.draftId = result.draft.draft_id;
+      qs("#compose-subject").value = result.subject;
+      qs("#compose-to").value = result.to.join(", ");
+      qs("#compose-body").value = result.body;
+    } else if (selectedText) {
+      editor.setRangeText(result.replacement, editor.selectionStart, editor.selectionEnd, "end");
+    } else {
+      editor.value = result.body;
+    }
+    state.compose.ai = result.ai;
+    renderComposeEvidence(result.ai);
+    qs("#compose-ai-state").textContent = `${result.ai.model} · editable draft`;
+    showToast(operation === "generate" ? "Complete draft generated. Review and edit before send." : `${labelize(operation)} applied.`);
+  } catch (error) {
+    qs("#compose-ai-state").textContent = "AI request failed — your draft is unchanged";
+    showToast(error.message, "error");
+  } finally {
+    setBusy(false);
+  }
+}
+
+function renderComposeEvidence(ai) {
+  const panel = qs("#compose-evidence");
+  panel.replaceChildren();
+  const head = el("div", "compose-evidence-head");
+  head.append(icon("database"), el("strong", "", `${ai.evidence.length} RAG sources used`), el("span", "", "Attachments excluded"));
+  panel.append(head);
+  ai.evidence.slice(0, 3).forEach((hit) => panel.append(el("p", "", `${hit.title}: ${hit.snippet.slice(0, 160)}…`)));
+  panel.hidden = false;
+}
+
+function renderComposeAttachments() {
+  const list = qs("#compose-attachments");
+  list.replaceChildren();
+  for (const attachment of state.compose.attachments) {
+    const chip = el("span", "compose-attachment");
+    chip.append(icon("paperclip"), el("span", "", attachment.name), el("small", "", attachment.size || "local"));
+    const remove = el("button", "", "×");
+    remove.type = "button";
+    remove.addEventListener("click", () => {
+      state.compose.attachments = state.compose.attachments.filter((item) => item !== attachment);
+      renderComposeAttachments();
+    });
+    chip.append(remove);
+    list.append(chip);
+  }
+}
+
+async function saveAndReviewDraft() {
+  const scheduledValue = qs("#schedule-send").value;
+  const update = {
+    to: parseAddresses(qs("#compose-to").value),
+    cc: parseAddresses(qs("#compose-cc").value),
+    bcc: parseAddresses(qs("#compose-bcc").value),
+    subject: qs("#compose-subject").value.trim(),
+    body: qs("#compose-body").value.trim(),
+    attachments: state.compose.attachments.map((item) => item.name),
+    scheduled_for: scheduledValue ? new Date(scheduledValue).toISOString() : null,
+  };
+  setBusy(true, "Preparing exact approval");
+  try {
+    if (!state.compose.draftId) {
+      const { draft } = await api("/api/mailbox/drafts", {
+        method: "POST",
+        body: JSON.stringify({
+          ...update,
+          email_id: state.compose.emailId,
+          mode: state.compose.mode,
+          style: qs("#compose-style").value,
+          language: qs("#compose-language").value,
+        }),
+      });
+      state.compose.draftId = draft.draft_id;
+    } else {
+      await api(`/api/mailbox/drafts/${state.compose.draftId}`, { method: "PUT", body: JSON.stringify(update) });
+    }
+    const { draft } = await api(`/api/mailbox/drafts/${state.compose.draftId}/review`, { method: "POST" });
+    renderSendReview(draft);
+    qs("#send-review-dialog").showModal();
+  } catch (error) {
+    showToast(error.message, "error");
+  } finally {
+    setBusy(false);
+  }
+}
+
+function renderSendReview(draft) {
+  const panel = qs("#send-review-content");
+  panel.replaceChildren();
+  const rows = [["To", draft.to.join(", ")], ["Cc", draft.cc.join(", ") || "—"], ["Bcc", draft.bcc.join(", ") || "—"], ["Subject", draft.subject], ["Schedule", draft.scheduled_for ? formatShortDate(draft.scheduled_for) : "Send now"], ["Body", draft.body]];
+  for (const [term, value] of rows) {
+    const row = el("div", "review-row");
+    row.append(el("strong", "", term), el("span", "", value));
+    panel.append(row);
+  }
+  const hash = el("code", "payload-hash", `${draft.payload_hash.slice(0, 24)}…`);
+  panel.append(hash);
+  qs("#approve-send").dataset.payloadHash = draft.payload_hash;
+  qs("#reject-send").dataset.payloadHash = draft.payload_hash;
+  qs("#approve-send").textContent = draft.scheduled_for ? "Approve schedule" : "Approve exact send";
+}
+
+async function decideDraft(decision) {
+  const button = decision === "approve" ? qs("#approve-send") : qs("#reject-send");
+  const payloadHash = button.dataset.payloadHash;
+  setBusy(true, decision === "approve" ? "Executing approved send" : "Preserving draft");
+  try {
+    const { draft } = await api(`/api/mailbox/drafts/${state.compose.draftId}/decision`, {
+      method: "POST",
+      body: JSON.stringify({ payload_hash: payloadHash, decision }),
+    });
+    qs("#send-review-dialog").close();
+    qs("#compose-dialog").close();
+    await loadMailbox();
+    if (decision === "approve") showToast(draft.status === "scheduled" ? "Send scheduled with a verifiable receipt." : "Message sent once with a verifiable receipt.", "success");
+    else showToast("Send rejected. The draft was preserved and nothing left ActMail.");
+  } catch (error) {
+    showToast(error.message, "error");
+  } finally {
+    setBusy(false);
+  }
+}
+
+function renderProvider() {
+  const provider = state.mailbox.provider;
+  qs("#provider-status").textContent = provider.configured ? `${provider.model} · ${provider.key_hint}` : "DeepSeek not connected";
+  qs("#provider-name").value = provider.provider || "deepseek";
+  qs("#provider-url").value = provider.base_url || "https://api.deepseek.com";
+  qs("#provider-model").value = provider.model || "deepseek-v4-flash";
+  qs("#provider-key").placeholder = provider.configured ? `Configured ${provider.key_hint} — leave blank to keep` : "sk-…";
+}
+
+async function saveProvider() {
+  const payload = {
+    provider: qs("#provider-name").value,
+    base_url: qs("#provider-url").value.trim(),
+    model: qs("#provider-model").value.trim(),
+    api_key: qs("#provider-key").value.trim(),
+  };
+  setBusy(true, "Saving BYOK locally");
+  try {
+    const { provider } = await api("/api/mailbox/settings/provider", { method: "PUT", body: JSON.stringify(payload) });
+    state.mailbox.provider = provider;
+    qs("#provider-key").value = "";
+    qs("#provider-feedback").textContent = "Saved locally. New LangGraph runs and mailbox AI calls now use this provider.";
+    renderProvider();
+    showToast("DeepSeek BYOK saved locally.", "success");
+  } catch (error) {
+    qs("#provider-feedback").textContent = error.message;
+    showToast(error.message, "error");
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function testProvider() {
+  setBusy(true, "Testing DeepSeek JSON mode");
+  try {
+    const { result } = await api("/api/mailbox/settings/provider/test", { method: "POST" });
+    qs("#provider-feedback").textContent = `Connected to ${result.model}. JSON contract verified.`;
+    showToast("DeepSeek connection verified.", "success");
+  } catch (error) {
+    qs("#provider-feedback").textContent = error.message;
+    showToast(error.message, "error");
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function refreshMailboxAI() {
+  if (!state.mailbox.provider.configured) {
+    await loadMailbox();
+    showToast("Mailbox synced. Connect DeepSeek in Settings to refresh AI intelligence.");
+    return;
+  }
+  setBusy(true, "DeepSeek is summarizing and organizing 12 messages");
+  try {
+    const { result } = await api("/api/mailbox/ai/refresh", { method: "POST" });
+    await loadMailbox();
+    showToast(`${result.processed} messages refreshed with ${result.model}.`, "success");
+  } catch (error) {
+    showToast(error.message, "error");
+  } finally {
+    setBusy(false);
+  }
+}
+
+function renderManagers() {
+  renderLabelManager();
+  renderFilterManager();
+}
+
+function renderLabelManager() {
+  const list = qs("#label-manager-list");
+  list.replaceChildren();
+  const customCount = state.mailbox.smart_labels.filter((item) => !item.is_default).length;
+  for (const label of state.mailbox.smart_labels) {
+    const card = el("article", "manager-card");
+    const head = el("div", "manager-card-head");
+    const dot = el("span", "label-dot");
+    dot.style.setProperty("--label-color", label.color);
+    head.append(dot, el("strong", "", label.name), el("span", "", label.is_default ? "Default · locked name" : "Custom"));
+    card.append(head);
+    const prompt = el("textarea", "manager-prompt");
+    prompt.rows = 2;
+    prompt.value = label.prompt;
+    card.append(prompt);
+    const actions = el("div", "manager-actions");
+    const save = el("button", "secondary-button", "Save rule");
+    save.type = "button";
+    save.addEventListener("click", async () => {
+      try {
+        await api(`/api/mailbox/labels/${label.label_id}`, { method: "PATCH", body: JSON.stringify({ prompt: prompt.value, apply_recent: true }) });
+        await loadMailbox();
+        showToast(`${label.name} rule updated and applied.`);
+      } catch (error) { showToast(error.message, "error"); }
+    });
+    actions.append(save);
+    if (!label.is_default) {
+      const remove = el("button", "danger-button", "Delete");
+      remove.type = "button";
+      remove.addEventListener("click", async () => {
+        try {
+          await api(`/api/mailbox/labels/${label.label_id}`, { method: "DELETE" });
+          await loadMailbox();
+          showToast(`${label.name} deleted.`);
+        } catch (error) { showToast(error.message, "error"); }
+      });
+      actions.append(remove);
+    }
+    card.append(actions);
+    list.append(card);
+  }
+  qs("#label-form button[type='submit']").disabled = customCount >= 3 || state.busy;
+  qs("#label-form h3").textContent = customCount >= 3 ? "Custom label limit reached" : `Create a Smart Label · ${customCount}/3 used`;
+  const labelSelect = qs("#filter-label");
+  labelSelect.replaceChildren();
+  state.mailbox.smart_labels.forEach((label) => {
+    const option = el("option", "", label.name);
+    option.value = label.label_id;
+    labelSelect.append(option);
+  });
+}
+
+function renderFilterManager() {
+  const list = qs("#filter-manager-list");
+  list.replaceChildren();
+  for (const filter of state.mailbox.smart_filters) {
+    const card = el("article", "manager-card filter-card");
+    const head = el("div", "manager-card-head");
+    head.append(icon("funnel"), el("strong", "", filter.name), el("span", "", `${filter.match_count} matches`));
+    card.append(head, el("p", "", filter.prompt), el("code", "", `${labelize(filter.action)}${filter.action_value ? ` → ${filter.action_value}` : ""}`));
+    const actions = el("div", "manager-actions");
+    const toggle = el("button", "secondary-button", filter.enabled ? "Disable" : "Enable");
+    toggle.type = "button";
+    toggle.addEventListener("click", async () => {
+      try {
+        await api(`/api/mailbox/filters/${filter.filter_id}`, { method: "PATCH", body: JSON.stringify({ enabled: !filter.enabled, apply_now: false }) });
+        await loadMailbox();
+      } catch (error) { showToast(error.message, "error"); }
+    });
+    const remove = el("button", "danger-button", "Delete");
+    remove.type = "button";
+    remove.addEventListener("click", async () => {
+      try {
+        await api(`/api/mailbox/filters/${filter.filter_id}`, { method: "DELETE" });
+        await loadMailbox();
+      } catch (error) { showToast(error.message, "error"); }
+    });
+    actions.append(toggle, remove);
+    card.append(actions);
+    list.append(card);
+  }
+}
+
+async function planAssistant() {
+  const command = qs("#assistant-command").value.trim();
+  if (!command) return;
+  if (!state.mailbox.provider.configured) {
+    const panel = qs("#assistant-plan");
+    panel.replaceChildren(el("p", "assistant-summary", "Connect DeepSeek from the lower-left Settings button, then return here to plan this workflow."));
+    panel.hidden = false;
+    showToast("BYOK is required for live workflow planning.");
+    return;
+  }
+  setBusy(true, "DeepSeek is planning a safe mailbox workflow");
+  try {
+    const { plan } = await api("/api/mailbox/assistant/plans", { method: "POST", body: JSON.stringify({ command }) });
+    state.assistantPlan = plan;
+    const panel = qs("#assistant-plan");
+    panel.replaceChildren(el("p", "assistant-summary", plan.summary));
+    const list = el("ol", "assistant-actions");
+    plan.actions.forEach((action) => list.append(el("li", "", `${labelize(action.type)} · ${action.message_ids.length} message${action.message_ids.length === 1 ? "" : "s"}`)));
+    panel.append(list, el("code", "payload-hash", `${plan.plan_hash.slice(0, 24)}…`));
+    panel.hidden = false;
+    qs("#plan-assistant").hidden = true;
+    qs("#execute-assistant").hidden = false;
+  } catch (error) {
+    showToast(error.message, "error");
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function executeAssistant() {
+  if (!state.assistantPlan) return;
+  setBusy(true, "Executing approved mailbox workflow");
+  try {
+    const { plan } = await api(`/api/mailbox/assistant/plans/${state.assistantPlan.plan_id}/execute`, { method: "POST", body: JSON.stringify({ plan_hash: state.assistantPlan.plan_hash }) });
+    qs("#assistant-dialog").close();
+    state.assistantPlan = null;
+    await loadMailbox();
+    showToast(`${plan.result.applied.length} mailbox updates completed exactly once.`, "success");
+  } catch (error) {
+    showToast(error.message, "error");
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function searchMailbox(query) {
+  const list = qs("#message-list");
+  const panel = qs("#search-results");
+  if (query.trim().length < 2) {
+    panel.hidden = true;
+    list.hidden = false;
+    return;
+  }
+  try {
+    const { results } = await api(`/api/mailbox/search?q=${encodeURIComponent(query)}`);
+    panel.replaceChildren();
+    const head = el("div", "search-result-head");
+    head.append(el("strong", "", `${results.messages.length} mail matches`), el("span", "", `${results.knowledge.length} knowledge hits`));
+    panel.append(head);
+    for (const result of results.messages) {
+      const row = el("button", "search-result-row");
+      row.type = "button";
+      row.append(icon("envelope-simple"), el("div", ""));
+      qs("div", row).append(el("strong", "", result.subject), el("span", "", result.snippet));
+      row.addEventListener("click", () => {
+        state.selectedMessageId = result.message_id;
+        state.activeView = "inbox";
+        qs("#mail-search").value = "";
+        panel.hidden = true;
+        list.hidden = false;
+        renderAll();
+      });
+      panel.append(row);
+    }
+    for (const hit of results.knowledge) {
+      const row = el("article", "search-result-row knowledge-result");
+      row.append(icon("book-open-text"), el("div", ""));
+      qs("div", row).append(el("strong", "", hit.title), el("span", "", hit.snippet.slice(0, 220)));
+      panel.append(row);
+    }
+    list.hidden = true;
+    panel.hidden = false;
+  } catch (error) {
+    showToast(error.message, "error");
+  }
+}
+
+function openTagPopover() {
+  const message = getMessage();
+  if (!message) return;
+  const popover = qs("#tag-popover");
+  popover.replaceChildren(el("strong", "", "Apply Smart Label"));
+  for (const label of state.mailbox.smart_labels) {
+    const row = el("label", "tag-option");
+    const input = el("input");
+    input.type = "checkbox";
+    input.checked = hasLabel(message, label.label_id);
+    const dot = el("span", "label-dot");
+    dot.style.setProperty("--label-color", label.color);
+    row.append(input, dot, el("span", "", label.name));
+    input.addEventListener("change", async () => {
+      try {
+        await api(`/api/mailbox/messages/${message.id}/labels`, { method: "POST", body: JSON.stringify({ label_id: label.label_id, applied: input.checked }) });
+        await loadMailbox();
+      } catch (error) { showToast(error.message, "error"); }
+    });
+    popover.append(row);
+  }
+  popover.hidden = !popover.hidden;
+}
+
+function toggleMessageAI(force) {
+  const message = getMessage();
+  if (!message) return;
+  const panel = qs("#message-ai-panel");
+  const nextHidden = force === undefined ? !panel.hidden : !force;
+  panel.hidden = nextHidden;
+  qs("#floating-agent").setAttribute("aria-expanded", String(!nextHidden));
+  if (!nextHidden) {
+    qs("#message-ai-context").textContent = message.subject;
+    window.setTimeout(() => qs("#message-ai-command").focus(), 160);
+  }
+}
+
+async function runMessageAI(questionOverride = "") {
+  const message = getMessage();
+  if (!message) return;
+  const question = questionOverride || qs("#message-ai-command").value.trim();
+  if (!question) return;
+  const resultPanel = qs("#message-ai-result");
+  if (!state.mailbox.provider.configured) {
+    resultPanel.replaceChildren(
+      el("strong", "", "Live message intelligence needs BYOK"),
+      el("p", "", message.summary || "Open Settings from the lower-left corner to connect DeepSeek."),
+    );
+    resultPanel.hidden = false;
+    return;
+  }
+  const runButton = qs("#run-message-ai");
+  runButton.disabled = true;
+  qs("#message-ai-panel").classList.add("is-running");
+  resultPanel.replaceChildren(el("p", "message-ai-thinking", "Reading this thread and its grounded mailbox context…"));
+  resultPanel.hidden = false;
+  try {
+    const { result } = await api(`/api/mailbox/messages/${message.id}/ask`, {
+      method: "POST",
+      body: JSON.stringify({ question }),
+    });
+    resultPanel.replaceChildren(el("p", "message-ai-answer", result.answer));
+    if (result.citations.length) {
+      const citations = el("div", "message-ai-citations");
+      citations.append(el("small", "", `${result.citations.length} grounded source${result.citations.length === 1 ? "" : "s"}`));
+      result.citations.slice(0, 3).forEach((item) => citations.append(el("span", "", item.title)));
+      resultPanel.append(citations);
+    }
+    resultPanel.append(el("small", "ai-safety-note", `${result.model} · attachments excluded · no action executed`));
+  } catch (error) {
+    resultPanel.replaceChildren(el("p", "message-ai-error", error.message));
+  } finally {
+    runButton.disabled = false;
+    qs("#message-ai-panel").classList.remove("is-running");
+  }
+}
+
+function bindEvents() {
+  qs(".rail-toggle").addEventListener("click", () => qs(".mail-app").classList.toggle("is-rail-collapsed"));
+  qs("#compose-button").addEventListener("click", () => openCompose());
+  qs("#reply-toolbar").addEventListener("click", () => openCompose("reply", getMessage()));
+  qs("#forward-toolbar").addEventListener("click", () => openCompose("forward", getMessage()));
+  qs("#star-message").addEventListener("click", () => updateSelectedMessage({ starred: !getMessage().state.starred }, "Star state updated."));
+  qs("#archive-message").addEventListener("click", () => updateSelectedMessage({ archived: true }, "Message archived."));
+  qs("#snooze-message").addEventListener("click", async () => {
+    const message = getMessage();
+    if (!message) return;
+    const until = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    try {
+      await api(`/api/mailbox/messages/${message.id}/snooze`, { method: "POST", body: JSON.stringify({ until }) });
+      await loadMailbox();
+      showToast("Message snoozed until tomorrow.");
+    } catch (error) { showToast(error.message, "error"); }
+  });
+  qs("#tag-message").addEventListener("click", openTagPopover);
+  qs("#more-message").addEventListener("click", openTagPopover);
+  qs("#list-filter").addEventListener("click", () => qs("#filters-dialog").showModal());
+  qs("#back-button").addEventListener("click", () => {
+    state.selectedMessageId = null;
+    renderAll();
+  });
+
+  qsa(".nav-item[data-view]").forEach((button) => button.addEventListener("click", () => {
+    state.activeView = button.dataset.view;
+    if (state.activeView === "inbox") state.selectedMessageId = null;
+    renderAll();
+  }));
+  qs("#open-brief").addEventListener("click", () => { state.activeView = "brief"; renderAll(); });
+  qsa("#mail-tabs button").forEach((button) => button.addEventListener("click", () => {
+    state.activeTab = button.dataset.tab;
+    qsa("#mail-tabs button").forEach((item) => item.classList.toggle("is-active", item === button));
+    renderMessageList();
+  }));
+
+  qs("#toggle-cc").addEventListener("click", () => { qs("#optional-addresses").hidden = !qs("#optional-addresses").hidden; });
+  qs("#generate-draft").addEventListener("click", () => generateDraft("generate"));
+  qsa("[data-transform]").forEach((button) => button.addEventListener("click", () => generateDraft(button.dataset.transform)));
+  qsa("[data-format]").forEach((button) => button.addEventListener("click", () => {
+    const editor = qs("#compose-body");
+    const start = editor.selectionStart;
+    const end = editor.selectionEnd;
+    const selected = editor.value.slice(start, end);
+    const marker = button.dataset.format === "bold" ? "**" : "*";
+    editor.setRangeText(`${marker}${selected || "text"}${marker}`, start, end, "select");
+    editor.focus();
+  }));
+  qs("#compose-form").addEventListener("submit", (event) => { event.preventDefault(); saveAndReviewDraft(); });
+  qs("#approve-send").addEventListener("click", () => decideDraft("approve"));
+  qs("#reject-send").addEventListener("click", () => decideDraft("reject"));
+  qs("#attach-file").addEventListener("click", () => {
+    const input = el("input");
+    input.type = "file";
+    input.multiple = true;
+    input.addEventListener("change", () => {
+      state.compose.attachments.push(...[...input.files].map((file) => ({ name: file.name, size: `${Math.max(1, Math.round(file.size / 1024))} KB` })));
+      renderComposeAttachments();
+      showToast("Attachment added to the draft. Its content will not be sent to DeepSeek.");
+    });
+    input.click();
+  });
+
+  qs("#settings-button").addEventListener("click", () => openAnchoredDialog("settings-dialog", "settings-button"));
+  qs("#settings-form").addEventListener("submit", (event) => { event.preventDefault(); saveProvider(); });
+  qs("#test-provider").addEventListener("click", testProvider);
+  qs("#refresh-ai").addEventListener("click", refreshMailboxAI);
+
+  qs("#manage-labels").addEventListener("click", () => qs("#labels-dialog").showModal());
+  qs("#label-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    try {
+      await api("/api/mailbox/labels", { method: "POST", body: JSON.stringify({ name: qs("#label-name").value, prompt: qs("#label-prompt").value, color: qs("#label-color").value, apply_recent: qs("#label-backfill").checked }) });
+      event.currentTarget.reset();
+      qs("#label-color").value = "#878a8c";
+      await loadMailbox();
+      showToast("Smart Label created and future matching enabled.", "success");
+    } catch (error) { showToast(error.message, "error"); }
+  });
+
+  qs("#filters-button").addEventListener("click", () => qs("#filters-dialog").showModal());
+  qs("#filter-action").addEventListener("change", () => { qs("#filter-label-field").hidden = qs("#filter-action").value !== "apply_label"; });
+  qs("#filter-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const action = qs("#filter-action").value;
+    try {
+      await api("/api/mailbox/filters", { method: "POST", body: JSON.stringify({ name: qs("#filter-name").value, prompt: qs("#filter-prompt").value, action, action_value: action === "apply_label" ? qs("#filter-label").value : null, enabled: true, apply_now: qs("#filter-apply-now").checked }) });
+      event.currentTarget.reset();
+      await loadMailbox();
+      showToast("Smart Filter created and applied.", "success");
+    } catch (error) { showToast(error.message, "error"); }
+  });
+
+  const openAssistant = () => {
+    state.assistantPlan = null;
+    qs("#assistant-plan").hidden = true;
+    qs("#plan-assistant").hidden = false;
+    qs("#execute-assistant").hidden = true;
+    openAnchoredDialog("assistant-dialog", "assistant-button");
+    qs("#assistant-command").focus();
+  };
+  qs("#assistant-button").addEventListener("click", openAssistant);
+  qs("#floating-agent").addEventListener("click", () => toggleMessageAI());
+  qs("#close-message-ai").addEventListener("click", () => toggleMessageAI(false));
+  qs("#run-message-ai").addEventListener("click", () => runMessageAI());
+  qs("#message-ai-command").addEventListener("keydown", (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") runMessageAI();
+  });
+  qsa("[data-message-ai]").forEach((button) => button.addEventListener("click", () => {
+    const action = button.dataset.messageAi;
+    if (action === "reply") {
+      toggleMessageAI(false);
+      openCompose("reply", getMessage());
+      return;
+    }
+    if (action === "tasks") {
+      const linkedTask = state.mailbox.tasks.find((task) => task.message_id === state.selectedMessageId);
+      state.selectedTaskId = linkedTask?.task_id || null;
+      state.activeView = "tasks";
+      renderAll();
+      return;
+    }
+    qs("#message-ai-command").value = "Find related messages, people, decisions, and unresolved context.";
+    runMessageAI(qs("#message-ai-command").value);
+  }));
+  qs("#plan-assistant").addEventListener("click", planAssistant);
+  qs("#execute-assistant").addEventListener("click", executeAssistant);
+
+  qsa("[data-close]").forEach((button) => button.addEventListener("click", () => qs(`#${button.dataset.close}`).close()));
+  qsa("dialog").forEach((dialog) => dialog.addEventListener("click", (event) => {
+    if (event.target === dialog && !state.busy) dialog.close();
+  }));
+
+  let searchTimer;
+  qs("#mail-search").addEventListener("input", (event) => {
+    window.clearTimeout(searchTimer);
+    searchTimer = window.setTimeout(() => searchMailbox(event.target.value), 260);
+  });
+  document.addEventListener("keydown", (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+      event.preventDefault();
+      qs("#mail-search").focus();
+    }
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "n") {
+      event.preventDefault();
+      openCompose();
     }
   });
-  section.append(form);
-  const list = element("ul", "memory-list");
-  for (const memory of appState.memories) {
-    const item = element("li", "memory-item");
-    item.append(
-      element("span", "memory-content", memory.content),
-      element("span", "memory-source", `User confirmed · ${formatDate(memory.confirmed_at)}`),
-    );
-    list.append(item);
-  }
-  if (!appState.memories.length) list.append(element("li", "muted-copy", "No confirmed preferences."));
-  section.append(list);
-  return section;
 }
 
-function renderError(error) {
-  appState.busy = false;
-  renderWorkspace();
-  const section = makeSection("Workflow error", "The request stopped without exposing an internal stack trace.", error.code || "failed");
-  section.classList.add("error-card");
-  section.append(element("p", "", error.message));
-  workspace.append(section);
-}
-
-document.querySelector("#reset-demo").addEventListener("click", async () => {
-  if (appState.busy) return;
-  appState.busy = true;
+async function init() {
+  bindEvents();
+  setBusy(true, "ActMail is preparing the governed mailbox");
   try {
-    await api("/api/demo/reset", { method: "POST" });
-    appState.memories = (await api("/api/memories")).memories;
-    appState.run = null;
-    appState.failureArmed = false;
-    const failureButton = document.querySelector("#simulate-failure");
-    failureButton.disabled = false;
-    failureButton.textContent = "Arm recovery scenario";
-    showToast("Demo state reset. Fixture emails and confirmed defaults restored.");
+    await loadMailbox({ prepare: true });
   } catch (error) {
-    showToast(`${error.code || "ERROR"}: ${error.message}`);
+    const reader = qs("#reader-content");
+    reader.replaceChildren();
+    const panel = el("section", "fatal-panel");
+    panel.append(icon("shield-check"), el("h1", "", "ActMail could not prepare the mailbox."), el("p", "", error.message));
+    reader.append(panel);
+    showToast(error.message, "error");
   } finally {
-    appState.busy = false;
-    renderWorkspace();
+    setBusy(false);
   }
-});
+}
 
-document.querySelector("#simulate-failure").addEventListener("click", async (event) => {
-  if (appState.busy || appState.failureArmed) return;
-  const button = event.currentTarget;
-  button.disabled = true;
-  try {
-    await api("/api/demo/fail-next-calendar", { method: "POST" });
-    appState.failureArmed = true;
-    button.textContent = "Recovery scenario armed";
-    showToast("Recovery scenario armed: mail can succeed while calendar pauses after its automatic retries.");
-  } catch (error) {
-    button.disabled = false;
-    showToast(`${error.code || "ERROR"}: ${error.message}`);
-  }
-});
-
-document.querySelector("#presenter-toggle").addEventListener("click", (event) => {
-  appState.presenterMode = !appState.presenterMode;
-  const button = event.currentTarget;
-  button.setAttribute("aria-pressed", String(appState.presenterMode));
-  button.textContent = appState.presenterMode ? "Hide presenter mode" : "Show presenter mode";
-  renderWorkspace();
-});
-
-loadInbox().catch((error) => renderError(error));
+init();

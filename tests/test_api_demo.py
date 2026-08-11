@@ -43,15 +43,15 @@ def test_shell_health_and_fixture_inbox_are_available(demo):
     assert health.json() == {
         "status": "ok",
         "model": "fake-model-v1",
-        "mode": "offline-demo",
+        "mode": "offline-baseline",
     }
     assert shell.status_code == 200
     assert "ActMail" in shell.text
-    assert "governed, verifiable work" in shell.text
-    assert "Show presenter mode" in shell.text
-    assert "Arm recovery scenario" in shell.text
+    assert "Knowledge mailbox" in shell.text
+    assert "Mailbox indexed as knowledge" in shell.text
+    assert "Human review required before send" in shell.text
     assert "/static/app.js" in shell.text
-    assert len(inbox.json()["emails"]) == 4
+    assert len(inbox.json()["emails"]) == 12
     assert shell.headers["x-frame-options"] == "DENY"
     assert "default-src 'self'" in shell.headers["content-security-policy"]
 
@@ -62,14 +62,12 @@ def test_demo_ui_exposes_the_control_story_instead_of_only_analysis(demo):
     script = client.get("/static/app.js")
 
     assert script.status_code == 200
-    assert "Email copilots suggest" in script.text
-    assert "AI\", \"proposes" in script.text
-    assert "Code\", \"validates & gates" in script.text
-    assert "Control boundary: your approval required" in script.text
-    assert "The email became verified action" in script.text
-    assert "Partial success is preserved" in script.text
-    assert "Failed work recovered without replaying completed effects" in script.text
-    assert "Show the complete 90-second story" in script.text
+    assert "ActMail treats mail as a knowledge base" in script.text
+    assert "DeepSeek is writing" in script.text
+    assert "Human review required before send" in client.get("/").text
+    assert "/api/mailbox/assistant/plans" in script.text
+    assert "/api/mailbox/drafts/" in script.text
+    assert "attachments_ignored" not in script.text
 
 
 def test_alpha_run_pauses_with_confirmed_memory_and_zero_high_writes(demo):
@@ -223,7 +221,7 @@ def test_reset_clears_runs_effects_and_restores_two_demo_preferences(demo):
 
     reset = client.post("/api/demo/reset")
 
-    assert reset.json() == {"status": "reset", "email_count": 4, "memory_count": 2}
+    assert reset.json() == {"status": "reset", "email_count": 12, "memory_count": 2}
     assert client.get(f"/api/runs/{paused['run_id']}").status_code == 404
     assert application.state.container.tool_store.count(ToolName.MAIL_SEND) == 0
 

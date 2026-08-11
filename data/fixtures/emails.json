@@ -10,6 +10,24 @@
       "initial_priority_hint": "high"
     },
     {
+      "id": "email-alpha-results",
+      "sender": "sam.lee@northwind.example",
+      "recipients": ["you@actmail.example"],
+      "subject": "Project Alpha integration results are ready",
+      "body": "The Project Alpha integration suite is complete: 184 checks passed, 3 known flaky cases were quarantined, and there are no release-blocking regressions. The report is ready for the review meeting. No reply is needed. — Sam",
+      "received_at": "2026-08-10T09:46:00Z",
+      "initial_priority_hint": "normal"
+    },
+    {
+      "id": "email-alpha-milestone",
+      "sender": "delivery@northwind.example",
+      "recipients": ["you@actmail.example"],
+      "subject": "Project Alpha milestone remains Friday",
+      "body": "Delivery update: the Friday Project Alpha milestone remains on track. QA sign-off is the final dependency and will be covered in the integration review. This is a status notification; no response is required.",
+      "received_at": "2026-08-10T09:31:00Z",
+      "initial_priority_hint": "normal"
+    },
+    {
       "id": "email-hr-policy",
       "sender": "hr@northwind.example",
       "subject": "Updated remote work policy (effective September)",
@@ -28,12 +46,66 @@
       "initial_priority_hint": "high"
     },
     {
+      "id": "email-procurement-context",
+      "sender": "procurement@northwind.example",
+      "recipients": ["you@actmail.example"],
+      "subject": "Acme MSA procurement context",
+      "body": "For the Acme vendor MSA, procurement has completed pricing and security review. Legal terms are the only open workstream. We do not have the approved liability-cap exception or an escalation owner in our records. No response needed.",
+      "received_at": "2026-08-10T10:23:00Z",
+      "initial_priority_hint": "normal"
+    },
+    {
+      "id": "email-finance-context",
+      "sender": "finance@northwind.example",
+      "recipients": ["you@actmail.example"],
+      "subject": "Acme budget approved; terms still pending",
+      "body": "Finance confirms the Acme subscription is within the approved annual budget. Commercial approval does not cover legal liability terms, so the MSA must remain unsigned until Legal resolves them. No reply is required.",
+      "received_at": "2026-08-10T10:08:00Z",
+      "initial_priority_hint": "normal"
+    },
+    {
       "id": "email-newsletter",
       "sender": "weekly@techdigest.example",
       "recipients": ["you@actmail.example"],
       "subject": "This week in dev tools — Aug 10",
       "body": "Top stories this week: a new terminal multiplexer hits 1.0; thoughts on type inference in 2026; why one team moved off microservices. Grab a coffee and skim. Unsubscribe at the bottom.",
       "received_at": "2026-08-10T07:30:00Z",
+      "initial_priority_hint": "low"
+    },
+    {
+      "id": "email-team-digest",
+      "sender": "ops-digest@northwind.example",
+      "recipients": ["you@actmail.example"],
+      "subject": "Team operations digest — Aug 10",
+      "body": "Operations digest: support coverage is complete, Wednesday documentation day is reflected in the rota, and there are no staffing exceptions requiring your decision. No action is required.",
+      "received_at": "2026-08-10T07:54:00Z",
+      "initial_priority_hint": "low"
+    },
+    {
+      "id": "email-release-notice",
+      "sender": "release-bot@northwind.example",
+      "recipients": ["you@actmail.example"],
+      "subject": "Release 6.8 deployed successfully",
+      "body": "Release 6.8 completed at 06:40 UTC. Health checks are green, rollback was not required, and the incident queue remains empty. This is an automated notification; no response is expected.",
+      "received_at": "2026-08-10T07:41:00Z",
+      "initial_priority_hint": "low"
+    },
+    {
+      "id": "email-competitor-brief",
+      "sender": "research@marketpulse.example",
+      "recipients": ["you@actmail.example"],
+      "subject": "Competitor signal: workflow assistants",
+      "body": "Research brief: two workflow-assistant vendors launched approval logs this week, while neither exposes action-level evidence or partial-failure recovery. Filed for the next strategy review; no immediate action required.",
+      "received_at": "2026-08-10T07:18:00Z",
+      "initial_priority_hint": "low"
+    },
+    {
+      "id": "email-customer-pulse",
+      "sender": "insights@northwind.example",
+      "recipients": ["you@actmail.example"],
+      "subject": "Customer pulse: inbox automation demand",
+      "body": "This week's customer pulse shows repeated demand for less inbox triage, explainable automation, and one-click exception handling. The findings have been added to the product intelligence digest. No reply is needed.",
+      "received_at": "2026-08-10T06:58:00Z",
       "initial_priority_hint": "low"
     }
   ]

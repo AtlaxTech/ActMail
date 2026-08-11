@@ -31,7 +31,7 @@ def _decision(packet: dict, value: str = "approve") -> dict:
     }
 
 
-def test_empty_brief_has_four_unprepared_packets(demo):
+def test_empty_brief_has_twelve_packets_compiled_into_four_missions(demo):
     _application, client = demo
 
     response = client.get("/api/work-brief")
@@ -39,9 +39,14 @@ def test_empty_brief_has_four_unprepared_packets(demo):
     assert response.status_code == 200
     brief = response.json()["brief"]
     assert brief["metrics"] == {
-        "email_count": 4,
+        "email_count": 12,
+        "mission_count": 4,
         "attention_count": 0,
+        "decision_count": 0,
         "no_touch_count": 0,
+        "automation_rate": 0,
+        "estimated_review_minutes": 8,
+        "reclaimed_minutes": 232,
         "evidence_protected_count": 0,
         "safe_steps_completed": 0,
         "writes_waiting": 0,
@@ -51,6 +56,7 @@ def test_empty_brief_has_four_unprepared_packets(demo):
     }
     assert {packet["category"] for packet in brief["packets"]} == {"preparing"}
     assert all(packet["run_id"] is None for packet in brief["packets"])
+    assert [mission["email_count"] for mission in brief["missions"]] == [3, 3, 3, 3]
 
 
 def test_prepare_creates_decision_ready_batch_from_real_runs(demo):
@@ -66,13 +72,26 @@ def test_prepare_creates_decision_ready_batch_from_real_runs(demo):
     assert categories == {
         "email-contract-review": "blocked_by_evidence",
         "email-alpha-review": "ready_for_approval",
+        "email-alpha-results": "fyi_only",
+        "email-alpha-milestone": "fyi_only",
         "email-hr-policy": "fyi_only",
+        "email-procurement-context": "fyi_only",
+        "email-finance-context": "fyi_only",
         "email-newsletter": "fyi_only",
+        "email-team-digest": "fyi_only",
+        "email-release-notice": "fyi_only",
+        "email-competitor-brief": "fyi_only",
+        "email-customer-pulse": "fyi_only",
     }
     assert brief["metrics"] == {
-        "email_count": 4,
+        "email_count": 12,
+        "mission_count": 4,
         "attention_count": 2,
-        "no_touch_count": 2,
+        "decision_count": 1,
+        "no_touch_count": 10,
+        "automation_rate": 83,
+        "estimated_review_minutes": 30,
+        "reclaimed_minutes": 210,
         "evidence_protected_count": 1,
         "safe_steps_completed": 4,
         "writes_waiting": 2,
@@ -80,6 +99,12 @@ def test_prepare_creates_decision_ready_batch_from_real_runs(demo):
         "writes_executed_early": 0,
         "receipt_count": 4,
     }
+    assert [mission["category"] for mission in brief["missions"]] == [
+        "ready_for_approval",
+        "blocked_by_evidence",
+        "fyi_only",
+        "fyi_only",
+    ]
     assert application.state.container.tool_store.count(ToolName.MAIL_SEND) == 0
     assert (
         application.state.container.tool_store.count(ToolName.CALENDAR_CREATE_EVENT)

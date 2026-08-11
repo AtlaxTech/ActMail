@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="ActMail permissioned AI inbox demo">
+    <title>ActMail</title>
+    <link rel="stylesheet" href="{{ url_for('static', path='/styles.css') }}">
+    <script src="{{ url_for('static', path='/app.js') }}" defer></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#work-surface">Skip to email</a>
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="Inbox">
+        <header class="sidebar-header">
+          <div>
+            <p class="eyebrow">Permissioned AI inbox</p>
+            <h1>ActMail</h1>
+          </div>
+          <span class="mode-label">Offline demo</span>
+        </header>
+
+        <div class="sidebar-section-label">
+          <span>Inbox</span>
+          <span id="email-count">—</span>
+        </div>
+        <nav id="email-list" class="email-list" aria-label="Demo emails">
+          <p class="loading-copy">Loading inbox…</p>
+        </nav>
+
+        <footer class="sidebar-footer">
+          <p class="helper-copy">All tools are local fakes. High-risk actions pause before any external write.</p>
+          <button id="reset-demo" class="quiet-button" type="button">Reset demo</button>
+        </footer>
+      </aside>
+
+      <main id="work-surface" class="main-canvas" tabindex="-1">
+        <div id="workspace" class="workspace" aria-live="polite">
+          <section class="empty-state">
+            <p class="eyebrow">Inbox ready</p>
+            <h2>Select an email</h2>
+            <p>Choose a fixture to inspect the email, evidence, plan, approval payload, and execution trace.</p>
+          </section>
+        </div>
+      </main>
+    </div>
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  </body>
+</html>

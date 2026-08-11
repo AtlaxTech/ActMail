@@ -130,6 +130,10 @@ class SqliteExecutionJournal:
         assert record is not None
         return record
 
+    def reset(self) -> None:
+        with self._conn:
+            self._conn.execute("DELETE FROM tool_executions")
+
     @staticmethod
     def _record(row: sqlite3.Row) -> ExecutionRecord:
         return ExecutionRecord(
@@ -223,3 +227,7 @@ class SqliteMockToolStore:
             (tool.value,),
         ).fetchall()
         return [json.loads(row["receipt_json"]) for row in rows]
+
+    def reset(self) -> None:
+        with self._conn:
+            self._conn.execute("DELETE FROM mock_side_effects")

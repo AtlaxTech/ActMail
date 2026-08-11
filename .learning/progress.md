@@ -11,9 +11,9 @@
 
 ## 当前模块
 
-- 工程：模块 6 — Reliability 已完成，`50 passed`；下一步进入模块 7 — API, UI & Trace。
-- 学习：模块 4 保持 `EXPLAINING` / `NOT_ASSESSED`；M4-Q1/Q2 已附导师参考答案，等待用户日后对照学习或独立作答。
-- 下一工程停顿点：Inbox→Analyze→批准/拒绝→retry→timeline 的 HTTP/UI 主链可见；API 错误不泄漏堆栈；DESIGN.md 视觉约束经截图核验。
+- 工程：模块 7 — API, UI & Trace 已完成；模块 7 新增 API 测试 `11 passed`，全量 `61 passed`。
+- 学习：模块 4–7 均为 `EXPLAINING / NOT_ASSESSED`；Challenge 已附导师参考答案，等待用户日后对照学习或独立作答。
+- 下一工程停顿点：模块 8 — Evals & Defense 完成；随后执行最终对抗性测试、全量回归、README/文档校准。项目仍未完成。
 
 ## 模块进度
 
@@ -26,14 +26,16 @@
 | 4. Graph & Planning | COMPLETE | EXPLAINING / NOT_ASSESSED | 累计 40 个测试；Challenge 标准答案已提供，用户未作答 |
 | 5. Permission & Resume | COMPLETE | EXPLAINING / NOT_ASSESSED | 累计 45 个测试；精确批准、拒绝、SQLite resume 已验证 |
 | 6. Reliability | COMPLETE | EXPLAINING / NOT_ASSESSED | 累计 50 个测试；幂等、crash recovery、partial/retry 已验证 |
-| 7. API, UI & Trace | NOT_STARTED | NOT_ASSESSED | — |
+| 7. API, UI & Trace | COMPLETE | EXPLAINING / NOT_ASSESSED | API 新增 11 passed，全量 61 passed；桌面/窄屏浏览器主链、0 console error/warning、截图已验证 |
 | 8. Evals & Defense | NOT_STARTED | NOT_ASSESSED | — |
 
 ## 本次实际验证
 
-- 2026-08-11：`.venv/bin/python -m pytest -q` → `50 passed in 1.75s`。
-- 已审计全部一方工程源码、fixture、测试、四份事实文档与 Module 0–4 学习材料。
-- 尚未实现：API/UI/trace、eval/对抗性测试。不得标记项目完成。
+- 2026-08-11：`.venv/bin/pytest -q` → `61 passed, 1 third-party deprecation warning`。
+- 2026-08-11：模块 7 改动后原有 `.venv/bin/pytest -q` 检查仍为 `50 passed`（该次运行发生在新增 API tests 之前）。
+- Browser：`/` → Analyze & Plan → exact approval → succeeded；13 条 timeline；4 个 action succeeded；0 console error/warning。
+- Narrow viewport：有效宽 520px，document width 520px，卡片均在 16–504px，无横向溢出。
+- 尚未实现：evals、最终对抗性测试、最终全量回归和 README 校准。不得标记项目完成。
 
 ## 已有学习证据
 
@@ -49,6 +51,6 @@
 
 ## 下一模块入口
 
-- 模块 7 — API, UI & Trace。
-- 对齐：PRD FR-1、FR-7、FR-8、AC-1–AC-6/AC-10/AC-12；TECH_DESIGN §8、§14；DESIGN.md；Playbook Module 7。
-- 计划文件范围：application service、domain/trace store、FastAPI routes、Jinja/Vanilla UI、DESIGN tokens、API/UI tests、截图、Module 7 学习笔记。
+- 模块 8 — Evals & Defense。
+- 对齐：TECH_DESIGN §13、§17；Playbook Module 8；PRD 全部 acceptance criteria。
+- 计划范围：10+ case dataset、deterministic eval runner、指标和硬门槛、prompt-injection/adversarial cases、最终架构答辩标准答案、Module 8 学习笔记。

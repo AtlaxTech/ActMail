@@ -129,3 +129,7 @@ class ApprovalRepository:
         stored = self.get(approval_id)
         assert stored is not None
         return stored
+
+    def reset(self) -> None:
+        with self._conn:
+            self._conn.execute("DELETE FROM approval_requests")

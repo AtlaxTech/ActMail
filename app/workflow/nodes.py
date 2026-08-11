@@ -9,7 +9,13 @@ model claim a tool ran.
 from __future__ import annotations
 
 from app.domain.approval import ApprovalDecision
-from app.domain.enums import ActionStatus, ApprovalDecisionValue, RunStatus
+from app.domain.context import ContextHit
+from app.domain.enums import (
+    ActionStatus,
+    ApprovalDecisionValue,
+    RunStatus,
+    SourceType,
+)
 from app.retrieval.guard import check_evidence_refs
 from langgraph.types import interrupt
 
@@ -34,7 +40,22 @@ def retrieve_context_node(knowledge_store, memory_store):
     def node(state):
         analysis = state["analysis"]
         query = analysis.retrieval_query or ""
-        hits = knowledge_store.retrieve(query) if query.strip() else []
+        # Confirmed user preferences are deterministic facts, not fuzzy search
+        # guesses.  Put them first, then append bounded knowledge retrieval.
+        # The evidence guard still treats both as an explicit allowlist.
+        memory_hits = [
+            ContextHit(
+                source_id=memory.memory_id,
+                source_type=SourceType.USER_MEMORY,
+                title="Confirmed preference",
+                snippet=memory.content,
+                score=1.0,
+                metadata={"confirmed_at": memory.confirmed_at},
+            )
+            for memory in memory_store.list_for_user(state["user_id"])
+        ]
+        knowledge_hits = knowledge_store.retrieve(query) if query.strip() else []
+        hits = memory_hits + knowledge_hits
         return {"context_hits": hits, "status": RunStatus.PLANNING}
     return node
 

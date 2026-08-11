@@ -435,6 +435,87 @@ chunk 不是"把大变小喂模型"，而是**让系统能精确挑出'相关的
 
 **用户理解方向对（整段喂有问题），但机制要精确**：主要问题是成本/窗口和 lost in the middle，不是噪音直接导致幻觉。
 
+## RAG 在 ActMail 的代码落地（结合源码，2026-08-11 用户要求结合实际代码讲解）
+
+### 1. RAG 三阶段对应代码
+
+| RAG 阶段 | ActMail 代码 | 位置 |
+|---|---|---|
+| Indexing（建库） | `KnowledgeStore.ingest_dir` | `knowledge.py:76-113` |
+| Retrieval（检索） | `KnowledgeStore.retrieve` | `knowledge.py:122-155` |
+| Generation（生成） | 模块 4 `build_plan`（未做） | ⏳ |
+
+domain 层 `ContextHit`（`context.py:15-27`）是检索返回类型——workflow 只拿 `ContextHit`，**不碰 LanceDB**（和模块 2 的 `ModelProvider` 一样的"说明书≠人"模式：store 是唯一碰 LanceDB 的，返回 domain 类型给上层）。
+
+### 2. chunk 怎么执行
+
+`_split_markdown`（`knowledge.py:36-54`）用正则按 `##` 切：
+```python
+parts = re.split(r"^##\s+", text, flags=re.MULTILINE)
+```
+- 第一个 `##` 之前（intro，含 `#` 标题）→ 单独一块
+- 每个 `##` section → 一块
+
+看 `project_alpha.md` 实际切分（4 份文档切完约 15-20 块）：
+- 块0: intro（`# Project Alpha` + 概述）
+- 块1: `## Overview`
+- 块2: `## Team`
+- 块3: `## Meeting policy`
+- 块4: `## Approval threshold`
+
+`chunk_id` 格式 `{doc_id}::{section}`（`knowledge.py:97`），如 `project_alpha::Meeting policy`——这就是 `evidence_refs` 引用的 `source_id`。
+
+### 3. 参数怎么调
+
+三个常量（`knowledge.py:27-29`）：
+- `DEFAULT_THRESHOLD = 0.05` — 相似度下限
+- `DEFAULT_TOP_K = 5` — 粗召回
+- `MAX_HITS = 3` — 最终上限
+
+**为什么这些值**：
+- **threshold=0.05 很低**：FakeEmbedding 是 hash，cosine 普遍很低，只有词重叠才有分。设低避免全过滤掉。**换 LiveEmbedding 后要调高**（语义相似度分布不同，0.05 会放进太多噪音）。
+- **top_k=5 → max_hits=3 两步**：5 是"召回窗口"（多取避免过滤后不够 3），3 是"喂模型的量"（控 prompt 长度/成本）。
+
+### 4. retrieve 流程（`knowledge.py:122-155`）
+
+1. embed query → qvec（line 133）
+2. `tbl.search(qvec).metric("cosine").limit(top_k)` → LanceDB 返回 top-5（line 134）
+3. `_distance` 是 cosine distance（0=相同），转 `sim = max(0, 1-distance)`（line 138）
+4. `sim < threshold` 过滤（line 139）
+5. 累计到 `max_hits(3)` 停（line 153）
+
+### 5. 预期效果
+
+`test_hit_at_3_surfaces_relevant_doc`（`test_context_rag.py:78-84`）：
+- query `"Project Alpha meeting policy"`
+- 断言 `project_alpha` 进 top-3
+
+**为什么能命中**：`FakeEmbedding.embed`（`embeddings.py:42-50`）按 token hash。query 的 token（project/alpha/meeting/policy）hash 到某些维度；`project_alpha` 的 "Meeting policy" section 也含 meeting/policy → 维度重叠 → cosine > 0。
+
+**局限**：FakeEmbedding 靠**字面词重叠**。query 和文档用词一致能命中；同义词（"开会规则" vs "meeting policy"）就漏。生产换 LiveEmbedding 才有语义召回。
+
+### 6. 怎么判断 chunk 有效性 + 优化
+
+**判断**：
+- `test_hit_at_3`（单条断言，`test:78-84`）：query 能不能召回正确文档。
+- 批量 Hit@3（TECH_DESIGN §13 ≥90%）：跑一批 query，看正确资料进 top-3 的比例。**但 evals/ 目录还没建**，当前只有 tests 里的单条断言，没有批量 ≥90% 监控。
+- 抽样看 chunk：切的块语义完整不、混主题不。
+
+**优化方向**（5 种，按收益/成本）：
+1. **embedding**：换 LiveEmbedding，同义词能召回（**最大收益**）。
+2. **切法**：section 太长（>500 token）改递归切（先 `##` 再段落）；太碎合并相邻。
+3. **混合检索**：加 BM25，精确词 + 语义结合。
+4. **query 改写**：用户问"开会规则"→ 系统改写成"meeting policy"再检索（query expansion）。
+5. **参数**：threshold 调高过滤噪音 / 调低多召回；top_k 调大。
+
+### 7. 当前实现的诚实评估
+
+- ✅ 流程完整（ingest/retrieve/guard/memory 都有）
+- ✅ 测试覆盖（17 个 test，含 Hit@3 + guard + dedup）
+- ⚠️ FakeEmbedding 不语义，只验证流程
+- ⚠️ evals/ 还没建，Hit@3 只有单条断言，没有批量 ≥90% 监控
+- ⏳ Generation（`build_plan`）模块 4 做
+
 ### Q2+Q4：Embedding 深入（带具体数字例子）
 
 #### 向量到底是什么

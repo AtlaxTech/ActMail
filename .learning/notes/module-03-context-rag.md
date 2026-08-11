@@ -323,6 +323,46 @@ chunk 之后，检索方式可选：
 
 **总结**：RAG 定义上不强制 embedding，但实践主流用 embedding。chunk 和 embedding 是独立步骤，chunk 不 imply embedding。
 
+#### 辨析补充 2（2026-08-11 用户追问：不用 vector 时 chunk 的意义在哪）
+
+> 用户原话："但是我既然都 chunking 了也就是把大变小了，如果不引入 vector 那 chunking 的意义在哪里？就为了把大上下文切成小段喂给模型么？"
+
+**chunk 的两大意义**：
+1. **检索粒度（核心）**：让检索（不管关键词还是向量）返回"最相关片段"而非"整篇"。不 chunk，检索没意义。
+2. **上下文控制（次要）**：控制塞给模型的长度和成本。
+
+用户说的"切小喂模型"是第 2 点。但**第 1 点才是 chunk 存在的根本原因**。
+
+**具体例子：不 chunk vs chunk（用 BM25 关键词检索，不用 vector）**
+
+ActMail 的 `project_alpha.md` 含 `## Overview` / `## Team` / `## Meeting policy` 三个 section。
+
+**不 chunk（整篇一个 unit）**：
+- BM25 搜 "meeting policy" → 返回**整篇文档**（整篇含这俩词）
+- 模型拿到整篇，要自己在里面定位 meeting policy 那段
+- 问题：召回粗、模型要自己找、成本高、可能漏
+
+**chunk 后（按 `##` 切 3 块）**：
+- BM25 搜 "meeting policy" → 返回 **"Meeting policy" 那个块**（那个块 "meeting""policy" 词频密度最高）
+- 精确召回，模型直接拿到相关段
+
+**所以 chunk 让 BM25 关键词检索也有意义**——它把检索粒度从"文档级"细化到"段落级"。不用 vector，chunk 照样有用。
+
+**关键澄清**：
+- chunk 是为**检索**服务的，不是为 **vector** 服务的。
+- vector 只是检索的一种实现方式。BM25 是另一种。
+- 只要你要"检索"（不管哪种），就需要 chunk 来定义"返回多细的片段"。
+
+**三种情况对比**：
+
+| 方案 | chunk? | 检索? | 意义 |
+|---|---|---|---|
+| 长上下文（全塞） | 不 chunk | 不检索 | 把整篇塞 prompt，成本高，文档多了放不下 |
+| chunk 不检索 | chunk | 不检索 | **没意义**（切了但不检索，还是全塞？切来干嘛） |
+| chunk + 检索（BM25 或 vector） | chunk | 检索 | RAG，返回最相关块，精确+省成本 |
+
+**一句话**：chunk 的意义在于配合检索。不检索的 chunk 没意义；检索（不管关键词还是向量）都需要 chunk 来定义粒度。chunk 为检索服务，不为 vector 服务。
+
 ### Q2+Q4：Embedding 深入（带具体数字例子）
 
 #### 向量到底是什么

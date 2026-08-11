@@ -35,6 +35,33 @@
 - **Hit@3**：信息检索（IR）标准评估指标，RAG 沿用。检索返回的前 3 个结果里是否含正确答案：命中=1，没命中=0；一批 query 的命中率即 Hit@3 分数。来源：TECH_DESIGN §13 规定 Retrieval Hit@3 >= 90%；Playbook 模块 3 列为必考。为什么是 3：retrieve `max_hits=3`，评估"正确资料进 top 3"，3 是为控 prompt 长度。
 - **idempotent / 幂等**：重复操作结果不变。memory persist 同一偏好两次只存一张。
 
+## run/memory/knowledge 三状态速查表（Challenge 前复习，2026-08-11）
+
+| 维度 | **run state**（运行状态） | **memory**（长期记忆） | **knowledge**（知识库） |
+|---|---|---|---|
+| **一句话** | "这次" | "这个人" | "大家" |
+| **餐厅类比** | 这次请客的临时单子 | 老张的偏好卡 | 菜谱手册/政策手册 |
+| **存什么** | 这次处理的中间状态（分析、计划、执行进度） | 用户确认的长期偏好 | 共享文档/政策 |
+| **存多久** | 一次处理，用完归档 | 跨次，长期 | 长期，所有人共享 |
+| **ActMail 存储** | checkpoint（模块 4/5 建）⏳ | `MemoryStore`（`memory.py`，in-process dict） | `KnowledgeStore` → LanceDB（`knowledge.py`） |
+| **写入规则** | 系统自动（一次处理内） | **用户确认才写** | 管理员 ingestion，**运行时只读** |
+| **幂等机制** | checkpoint | `content_hash`（user+content，`memory.py:18`） | `content_hash`（chunk text，`knowledge.py:32`） |
+
+**禁止混用（三个典型错）**：
+- ❌ **邮件线程当 memory** → 那是 run state，无限累积会让 memory 膨胀（TECH_DESIGN §9.2 明禁）
+- ❌ **顾客偏好写进 knowledge** → 污染共享手册，个人评价不能进菜谱
+- ❌ **knowledge 运行时写回** → knowledge 只读，检索结果不写回库
+
+**关键区分（一句话记死）**：
+- **run state** = 临时、一次、系统自动
+- **memory** = 长期、个人、**用户确认才存**
+- **knowledge** = 共享、**只读**、管理员维护
+
+**为什么分开（三个失败场景）**：
+1. 把 run state 当 memory → memory 无限膨胀 + 临时内容当偏好
+2. 把 memory 写进 knowledge → 个人偏好污染共享知识
+3. run state 不归档 → checkpoint 膨胀，下次处理受污染
+
 ## Analogy & Example（类比与例子）
 
 **类比（接着餐厅）**：

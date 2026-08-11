@@ -571,6 +571,79 @@ PDF 解析是 RAG 的"老大难"：
 
 但 ActMail 是教学项目，TECH_DESIGN 明确"不追求通用 RAG"，只做 markdown。生产系统才需要多格式。
 
+## 换 LiveEmbedding 的改动清单（代码层面，2026-08-11 用户追问）
+
+### 好消息：provider abstraction 让核心零改动
+
+因为有了 `EmbeddingProvider` Protocol（`embeddings.py:18-27`），`KnowledgeStore` 只调 `self._embedder.embed()`（`knowledge.py:106,133`），**不关心是谁**。这正是模块 2 讲的"说明书≠人"的价值——换实现，调用方零改动。
+
+### 改动清单（4 项）
+
+**改动 1：新增 `LiveEmbedding` 类（app/retrieval/embeddings.py）**
+
+照 `LiveModel`（`live.py:23-83`）同一模式（lazy import SDK + env 读 key）：
+
+```python
+class LiveEmbedding:
+    name = "live-openai-embedding-v1"
+    dim = 1536  # text-embedding-3-small（注意：不再是 64）
+
+    def __init__(self, *, model="text-embedding-3-small",
+                 base_url=None, api_key=None):
+        import openai  # lazy，让测试不依赖 SDK
+        self._model = model
+        self._client = openai.OpenAI(
+            base_url=base_url or os.getenv("OPENAI_BASE_URL"),
+            api_key=api_key or os.getenv("OPENAI_API_KEY"),
+        )
+
+    def embed(self, text: str) -> np.ndarray:
+        resp = self._client.embeddings.create(model=self._model, input=text)
+        vec = np.array(resp.data[0].embedding, dtype=np.float32)
+        # L2 归一化（和 FakeEmbedding 一致，让 cosine = 点积）
+        norm = float(np.linalg.norm(vec))
+        if norm > 0.0:
+            vec /= norm
+        return vec
+```
+
+**关键细节**：LiveModel 不归一化（不涉及向量），但 **LiveEmbedding 必须归一化**——和 FakeEmbedding 保持一致（`embeddings.py:48-50`），否则 cosine 计算不一致。
+
+**改动 2：维度不兼容 → 重建 LanceDB 表（最易踩的坑）**
+- FakeEmbedding `dim=64`，LiveEmbedding `dim=1536`
+- LanceDB 表的 vector 列维度**建表时固定**（`knowledge.py:112` `create_table`）
+- 旧表 64 维，新向量 1536 维 → `add` 报错 / cosine 算错
+- **必须 drop 旧表重新 ingest**，或用新表名（`knowledge_chunks_v2`）隔离
+- `content_hash` 去重跨 embedding 版本会**误判**（相同文本 hash 相同，但维度不同）→ 重建表才能清掉
+
+**改动 3：threshold 重新调**
+- FakeEmbedding cosine 普遍很低（`knowledge.py:27` `DEFAULT_THRESHOLD=0.05`）
+- LiveEmbedding 真实语义 cosine 分布高（语义相关 0.3-0.8，无关 0.1-0.3）
+- **threshold=0.05 会放进大量噪音** → 调高到 0.2-0.3
+- 改 `DEFAULT_THRESHOLD` 或改成可配置参数
+
+**改动 4：provider 选择/注入点**
+- 现在还没有 `app/main.py`（app/ 下只有 `__init__.py`），测试硬编码 `FakeEmbedding()`
+- 生产要一个工厂选择 fake vs live（类似模块 2 evals `--live` 选 LiveModel）
+- 加 `make_embedder()` 工厂或环境变量切换
+
+### 不用改的（验证 abstraction 价值）
+
+| 文件 | 为什么不用改 |
+|---|---|
+| `KnowledgeStore.__init__`/`ingest_dir`/`retrieve` | 只调 `self._embedder.embed()`，protocol 兼容 |
+| `guard.py` | 和 embedding 无关（只管 source_id 集合） |
+| `context.py`/`memory.py` | 纯 domain，不碰 embedding |
+| 测试 | 继续用 `FakeEmbedding`（确定性，离线） |
+
+### 关键陷阱总结
+1. **维度不兼容**：换 embedding 必须重建 LanceDB 表，不能混用。
+2. **content_hash 跨版本误判**：相同文本 hash 相同，但向量维度不同——重建表清掉旧记录。
+3. **threshold 不调会全是噪音**：语义 embedding 的 cosine 分布和 hash 完全不同。
+4. **必须 L2 归一化**：和 FakeEmbedding 保持一致，否则 cosine 计算不一致。
+
+**所以"换 LiveEmbedding"不是"加个类就完事"**——加类只是 1/4，还要重建表 + 调 threshold + 处理去重 + 加注入工厂。但 `KnowledgeStore` 的检索逻辑一行不改，这就是 provider abstraction 的回报。
+
 ### Q2+Q4：Embedding 深入（带具体数字例子）
 
 #### 向量到底是什么

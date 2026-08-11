@@ -197,24 +197,36 @@ guard:
 
 ### Q1（三状态区分）— PASS（经过 4 轮辨析，2026-08-11）
 
-**题目**：ActMail 处理一封邮件时，四样东西分属 run state / memory / knowledge 哪类？+ 邮件线程存哪？
+**题目原文**：
+> ActMail 处理一封邮件时，下面四样东西分别属于 run state / memory / knowledge 哪一类？为什么？
+> 1. 这封邮件的 `EmailAnalysis`（模型分析结果）
+> 2. 用户上周确认的"我喜欢早上开会"偏好
+> 3. `project_alpha.md` 里的 "Meeting policy" section
+> 4. 检索返回的 `ContextHit` 列表
+> 再问：有人提议"把每次处理的邮件线程都存进 memory，方便下次参考"，对不对？为什么？
+> 作答要求：分类 + 理由（用速查表的"写入规则/存多久/谁能改"说）+ 一个限制或失败场景。
 
-1. 这封邮件的 `EmailAnalysis`
-2. 用户上周确认的"我喜欢早上开会"偏好
-3. `project_alpha.md` 的 "Meeting policy" section
-4. 检索返回的 `ContextHit` 列表
+**用户原文（第一次作答）**：
+> 1. EmailAnalysis 属于 run state。因为是这次的分析结果
+> 2. 用户偏好属于memory。因为memory存的就是用户确认的长期偏好。知识库存的是大家、长期、共享的规则和政策
+> 3. project_alpha.md 里的 "Meeting policy" section 属于长期政策，所以属于knowledge
+> 4. 检索返回的 ContextHit 列表 属于run state，因为是当下的运行结果。
+> 有人提议"把每次处理的邮件线程都存进 memory，方便下次参考" 这个策略不对，应该存入knowledge。因为这不是属于某个用户的个人偏好，而是属于长期策略。当然如果这个规则只属于用户个人的喜好那么可以为这个用户单独存储，但如果是大家都需要的长期偏好那么就应该存进knowledge
 
-**第一次作答**：
-- 四分类全对（EmailAnalysis=run state、偏好=memory、Meeting policy=knowledge、ContextHit=run state）。
-- 第二问"邮件线程存哪"答错：说"应该存 knowledge，因为是长期策略"。
+**摘要**：四分类全对（EmailAnalysis=run state、偏好=memory、Meeting policy=knowledge、ContextHit=run state）。第二问"邮件线程存哪"答错——说"应该存 knowledge，因为是长期策略"。
 
 **反馈**：分类 PASS。第二问错——邮件线程是某次具体沟通，不是共享政策。knowledge 是管理员维护的共享政策（`project_alpha.md`），运行时只读，塞邮件会污染 + 语义不对。正确：邮件线程=run state。
 
-**Retry 1**：用户辩"参考动作有价值 → 至少属于用户偏好 → memory"。
+**用户原文（Retry 1）**：
+> 你这个题问的有问题。线程确实属于run state。但是用户说存线程用来参考。参考动作对于用户是有价值的至少应该属于用户偏好，但是是否应该存入知识库有待商榷（从单一场景判断确实不应该存入知识库）
 
 **反馈**：参考价值 ≠ 偏好。memory 存抽象稳定的个人习惯（"我喜欢早上开会"），不存原始具体事件（邮件内容）。把邮件线程塞 memory：① 不是偏好；② 无限累积膨胀（TECH_DESIGN §9.2 明禁）。
 
-**Retry 2（用户深问）**："如果不先存怎么提取？run state 释放旧操作 → LLM 永远记不住重复。"
+**用户原文（Retry 2，深问）**：
+> 如果不先存怎么提取呢？我理解run state会随着每次的新操作而释放旧操作，那么LLM永远不可能记住重复操作，只会记住用户当下需要让模型做什么
+
+**用户原文（Retry 3，再深问）**：
+> 那我需要先问你一个问题：如果用户说的参考是指每次邮件的线程中都存在同样的操作呢？重复操作难道不应该放入memory作为参考么？难道要让用户每次都告诉LLM应该怎么做？
 
 **辨析（关键教学点）**：
 1. run state "归档" ≠ "销毁"——处理完冻结，可审计可恢复。
@@ -222,8 +234,10 @@ guard:
 3. 跨次重复靠 **memory 累积提取的偏好**（每次提取一点），不是存所有邮件。
 4. 餐厅类比：服务员从每次点单提炼偏好记到偏好卡，不是存所有点单单子。偏好卡累积→越来越懂顾客。
 5. ActMail 状态：`MemoryStore.persist` 机制已建；"从邮件自动提取 MemoryCandidate"的节点模块 4/5 建。
+6. 重复模式该存哪：个人习惯→memory（用户确认），通用规则→knowledge（政策文档）。存的是"提取的偏好/规则"，不是原始邮件线程。
 
-**最终复述（PASS）**："邮件线程属于 run state，重复模式会从 run state 的生命周期中提取，run state 不是用完就销毁。"
+**用户原文（最终复述，PASS）**：
+> 因为邮件线程属于run state，重复模式会从run state的生命周期中提取，run state不是用完就销毁
 
 **核心因果**：邮件线程=run state（不进 memory/knowledge）；提取在 run state 存活期发生；跨次重复靠 memory 累积偏好（不是存邮件）。
 
@@ -231,33 +245,51 @@ guard:
 
 ### Q2（Hit@3 失败回退 + guard 关系）— PASS（2026-08-11）
 
-**题目**：query `"开会规则"` Hit@3 失败，`"Project Alpha meeting policy"` 命中。为什么？+ 优化方向（按收益）+ guard/Hit@3 关系。
+**题目原文**：
+> 场景：ActMail 的 eval 发现两个 query 的检索结果不一样：
+> - query `"Project Alpha meeting policy"` → Hit@3 命中（`project_alpha::Meeting policy` 进了 top-3）
+> - query `"开会规则"` → Hit@3 失败（`project_alpha::Meeting policy` 没进 top-3）
+> 1. 为什么 `"开会规则"` 漏召回，`"Project Alpha meeting policy"` 能命中？（提示：FakeEmbedding 的机制是什么？为什么中文同义词匹配不上？）
+> 2. Hit@3 失败后怎么排查 + 优化？给至少 3 种方向，按收益从高到低排序，并说明每种的成本/代价。
+> 3. Hit@3 失败时，evidence guard 会怎样？guard 和 Hit@3 是什么关系？（关键：guard 管的是"引用真不真"还是"检索对不对"？两者独立吗？）
 
-**第一次作答**：
-- Q1 方向对（FakeEmbedding 不语义）但缺 token 层面机制。
-- Q2 列了 4 种方向（threshold/分块/embedding/监控）但按"代价从低到高"排（问的是收益）+ 把监控当优化手段。
-- Q3 完全对（guard 管"引用真不真"、Hit@3 管"检索对不对"，两者独立）。
+**用户原文（第一次作答）**：
+> 1. FakeEmbedding 只能验证"检索流程能跑通"，不验证语义质量。生产必须换 LiveEmbedding（真实语义模型）才有同义词召回能力。测试用它是为了确定性+离线（同输入永远同向量，不联网）。
+> 2. Hit@3 失败回退（fallback，按代价从低到高）：调 threshold（阈值调低，让更多卡片进来，可能混入低质）；改分块（调 _split_markdown 策略）；换 embedding（FakeEmbedding → LiveEmbedding）；监控（Eval 跑 Hit@3，TECH_DESIGN §13 要求 ≥90%）。
+> 3. Hit@3 失败 = 检索质量问题（knowledge.py retrieve 的事）；evidence guard = 引用边界问题（guard.py 的事）。两者独立：就算 Hit@3 失败，guard 照样只让模型引用实际检索到的那 3 张。guard 不负责"检索对不对"，只负责"引用真不真"。两道关各管各的。
 
-**反馈**：Q3 PASS。Q1 缺 token 机制。Q2 排序维度错（代价 vs 收益）+ 监控是发现手段不是优化手段。
+**摘要**：Q1 方向对（FakeEmbedding 不语义）但缺 token 层面机制。Q2 列了 4 种方向但按"代价从低到高"排（问的是收益）+ 把监控当优化手段。Q3 完全对（guard/Hit@3 独立）。
 
-**Retry（PASS）**：
-- Q1：`"开会规则"` 中文无空格 → `split()` 出一个 token → 和英文文档 token 不重叠 → cosine=0。根因：FakeEmbedding 不懂语义 + 按空格分词对中文失效（中文没空格，整句一个 token）。
-- Q2 按收益：① 换 LiveEmbedding（最大收益，直接解决同义词/跨语言，针对根因治本）；② 改分块（切太碎丢上下文）；③ 调 threshold（治标，噪音多）。监控是发现不是优化。
+**反馈**：Q3 PASS。Q1 缺 token 机制（为什么 cosine=0）。Q2 排序维度错（代价 vs 收益）+ 监控是发现手段不是优化手段。
+
+**用户原文（Retry，PASS）**：
+> 1. FakeEmbedding 用 text.lower().split() 按空格分词。"开会规则"实际只split出了一个token因为中文无空格，并且和英文文档token完全不重叠原因是FakeEmbedding 不懂语义 + 按空格分词对中文失效（中文没空格，整句一个 token）。
+> 2. LiveEmbedding收益最大，直接解决同义词/跨语言，针对本场景的根因。改分块也可以解决但是切的太碎会丢失上下文。调整threshold能治标但是噪音很多
+
+**Retry 摘要**：Q1 — `"开会规则"` 中文无空格 → `split()` 出一个 token → 和英文文档 token 不重叠 → cosine=0。根因：FakeEmbedding 不懂语义 + 按空格分词对中文失效。Q2 按收益：① 换 LiveEmbedding（最大收益，针对根因治本）；② 改分块（切太碎丢上下文）；③ 调 threshold（治标，噪音多）。监控是发现不是优化。
 
 **Spaced Review**：+1d（08-12）复述 FakeEmbedding 中文分词失效 + Hit@3 优化排序；+7d（08-18）复述 guard vs Hit@3 独立。
 
 ### Q3（English, RAG core concept）— PASS（2026-08-11）
 
-**题目**（英文）：(1) why "model does not retrieve, system retrieves" (2) chunk+retrieve 省成本 + 数字 (3) 代码证据 retrieve before model
+**题目原文（English）**：
+> 1. Why do we say "the model does not retrieve, the system retrieves" in RAG? What does the model actually do?
+> 2. How does chunk + retrieve save context cost compared to feeding the whole document to the model? Give a concrete numbers example (e.g., 50000-token doc vs top-3 chunks).
+> 3. Give one piece of evidence from ActMail's code showing the system retrieves BEFORE the model is called.
 
-**第一次作答**：
-- Q1 完全对：model 推理+生成，system 检索，deterministic components（retriever/vector DB/search engine），model 可能参与 query rewrite 但实际检索是系统。
-- Q2 完全对：50000-token doc 整篇 50500 vs chunk 800×3=2400+500=2900，减约 94%/17 倍；trade-off 是检索质量（correct chunk 没召回→模型用不了）。
-- Q3 方向对但缺流向：只引用 retrieve 方法，没点明 ContextHit 流向 build_plan。
+**用户原文（第一次作答，English）**：
+> 1. Model decides what information it needs; the system finds it; the model uses it to answer. In RAG, the LLM itself does not search the knowledge base. The retrieval system does that. The system takes the user query, searches the vector database or another search index, selects the most relevant chunks, and puts those chunks into the model's context. The model's job is mainly reasoning and generation. It reads the retrieved evidence, understands the question, combines the relevant information, and generates the final answer. The model may also help rewrite the search query or decide what to search for, but the actual retrieval is still performed by deterministic system components such as a retriever, vector database, or search engine.
+> 2. Chunking and retrieval reduce context cost because we only send the relevant parts of a document to the LLM instead of sending the entire document every time. For example, imagine we have a 50,000-token document. If we put the whole document into the prompt, one request may contain roughly: 50,000 document tokens + 500 tokens for the question and instructions = 50,500 input tokens. Now suppose we split the document into chunks of around 800 tokens and retrieve the top 3 chunks. Then we send only: 3 × 800 = 2,400 retrieved tokens plus around 500 tokens for the question and instructions. So the total input becomes roughly 2,900 tokens instead of 50,500 tokens. That reduces the context passed to the LLM by about 94%, or roughly 17 times less input. This reduces token cost and usually improves latency. It can also improve answer quality because the model sees a smaller and more relevant context instead of having to find useful information inside a very large document. The trade-off is retrieval quality. If the correct chunk is not retrieved, the model cannot use information it never received.
+> 3. `app/retrieval/knowledge.py#L122-155` This piece of code shows the system retrieves before the model is called.
+
+**摘要**：Q1 完全对（model 推理+生成，system 检索，deterministic components）。Q2 完全对（50000 vs 2900，减 94%/17 倍，trade-off 检索质量）。Q3 方向对但缺流向（只引用 retrieve 方法，没点明 ContextHit 流向 build_plan）。
 
 **反馈**：Q1/Q2 PASS。Q3 缺"retrieve 产出 ContextHit → build_plan 消费"的流向证据。
 
-**Retry（PASS）**：retrieve 返回 `list[ContextHit]` → `build_plan(context: list[ContextHit])` 消费 → ContextHit 作为 evidence 加进 prompt → 时序 retrieve 先于 build_plan（workflow 模块 4 建，接口契约已存在）。
+**用户原文（Retry，PASS，English）**：
+> `app/retrieval/knowledge.py#L122-155` This piece of code returns list[ContextHit] and then build_plan(context: list[ContextHit], ...) consumed that and ContextHit as the evidence would be added into prompt. So In terms of timing, retrieve comes before build_plan (workflow orchestration module 4 is built, but the interface contract already exists).
+
+**Retry 摘要**：retrieve 返回 `list[ContextHit]` → `build_plan(context: list[ContextHit])` 消费 → ContextHit 作为 evidence 加进 prompt → 时序 retrieve 先于 build_plan（workflow 模块 4 建，接口契约已存在）。
 
 **Spaced Review**：+1d（08-12）复述 retrieve→build_plan 流向；+7d（08-18）复述"model 不检索/system 检索"英文表达。
 

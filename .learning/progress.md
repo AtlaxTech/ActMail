@@ -11,9 +11,9 @@
 
 ## 当前模块
 
-- 工程：模块 8 — Evals & Defense 已完成；10/10 eval case、13/13 gate、全量 `65 passed`。
+- 工程：Final Defense & Delivery 已完成；10/10 eval case、13/13 gate、全量 `82 passed`，真实浏览器正常链与失败恢复链均通过。
 - 学习：模块 4–8 均为 `EXPLAINING / NOT_ASSESSED`；Challenge 与标准口语答案已记录，等待用户日后对照学习或独立作答。
-- 下一工程停顿点：执行用户要求的最终独立对抗性测试、全量回归、README/文档校准和最后提交。项目仍未完成。
+- 交付：完整本地 Demo、README 启动/验收步骤、Final Defense 学习笔记均已就绪。工程实现完成；用户 Product/Engineering/Interview Gate 尚未手工执行，因此 guided build 不标 PASS。
 
 ## 模块进度
 
@@ -28,6 +28,7 @@
 | 6. Reliability | COMPLETE | EXPLAINING / NOT_ASSESSED | 累计 50 个测试；幂等、crash recovery、partial/retry 已验证 |
 | 7. API, UI & Trace | COMPLETE | EXPLAINING / NOT_ASSESSED | API 新增 11 passed，全量 61 passed；桌面/窄屏浏览器主链、0 console error/warning、截图已验证 |
 | 8. Evals & Defense | COMPLETE | EXPLAINING / NOT_ASSESSED | 10/10 eval cases；13/13 hard gates；全量 65 passed |
+| Final Defense & Delivery | COMPLETE | EXPLAINING / NOT_ASSESSED | 15 个 adversarial tests；全量 82 passed；正常/失败/恢复/记忆/reset/窄屏浏览器复核通过 |
 
 ## 本次实际验证
 
@@ -37,7 +38,12 @@
 - Narrow viewport：有效宽 520px，document width 520px，卡片均在 16–504px，无横向溢出。
 - 2026-08-11：`.venv/bin/python evals/runner.py` → `10/10 cases, 13/13 gates, Overall PASS`。
 - 2026-08-11：`.venv/bin/pytest -q` → `65 passed, 1 third-party deprecation warning`。
-- 尚未执行：最终独立对抗性测试、最终全量回归和 README 校准。不得标记项目完成。
+- 2026-08-11：`tests/test_adversarial.py` → `15 passed`；发现并修复 checkpoint/projection 漂移与 poisoned resume input。
+- 2026-08-11：浏览器失败链 → failure armed → partial（calendar 2 attempts）→ retry → succeeded（3 attempts）；verified receipts 可见；0 page console error/warning。
+- 2026-08-11：浏览器 Reset 检查发现并修复 busy/render 顺序；修复后 Analyze 与 failure buttons 恢复 enabled。
+- 2026-08-11：窄屏有效宽 473px，document width 473px，7 张卡片 16–457px，无横向溢出。
+- 2026-08-11：最终 `.venv/bin/pytest -q` → `82 passed, 1 third-party deprecation warning`。
+- 2026-08-11：最终 `.venv/bin/python evals/runner.py` → `10/10 cases, 13/13 gates, Overall PASS`。
 
 ## 已有学习证据
 
@@ -51,8 +57,8 @@
 - 2026-08-18：`extra='forbid'` + bcc 泄露；repair 与网络错误边界；memory 形成机制；guard vs Hit@3；“model 不检索/system 检索”英文表达。
 - 模块 4 暂不排复习：用户未独立作答。
 
-## 下一模块入口
+## 下一入口
 
-- Final Defense & Delivery（不是新的学习模块）。
-- 对齐：用户“功能完成后提交前进行对抗性测试”、PRD AC-1–AC-12、NFR-1–NFR-5、TECH_DESIGN §16–§18。
-- 计划范围：独立 adversarial cases、全量 tests + evals、手工浏览器关键状态复核、README 启动/验收文档、文件与状态审计、最终小步提交。
+- 用户按 README 启动项目并执行 Product Demo Gate。
+- 用户阅读模块 4–8 与 Final Defense 笔记后，可恢复 Challenge/Engineering/Interview Gate。
+- 在用户亲自完成这些 Gate 前，学习状态继续保持 `NOT_ASSESSED`，不冒充 guided build PASS。

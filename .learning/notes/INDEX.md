@@ -17,7 +17,10 @@ New module files follow [TEMPLATE.md](TEMPLATE.md). Do not overwrite earlier att
 | 6. Reliability | [module-06-reliability.md](module-06-reliability.md) | USER_ASSESSMENT_DEFERRED; reference answers provided | NOT_ASSESSED | — |
 | 7. API, UI & Trace | [module-07-api-ui-trace.md](module-07-api-ui-trace.md) | USER_ASSESSMENT_DEFERRED; reference answers provided | NOT_ASSESSED | — |
 | 8. Evals & Defense | [module-08-evals-defense.md](module-08-evals-defense.md) | USER_ASSESSMENT_DEFERRED; reference answers provided | NOT_ASSESSED | — |
+| Final Defense & Delivery | [final-defense-delivery.md](final-defense-delivery.md) | USER_ASSESSMENT_DEFERRED; reference answers provided | NOT_ASSESSED | — |
 
 ## Review Queue
 
 Modules 1–3 have passed Challenges and their detailed review queue is tracked in `.learning/progress.md`. Modules 4–8 reference answers do not schedule a review because the user has not independently answered them. These answers are useful for study, never evidence of mastery.
+
+Final Defense 记录提交前对抗测试、三次真实缺陷发现、PRD 对照、浏览器验收和交付 Challenge。它是工程交付笔记，不把用户尚未完成的 Product/Engineering/Interview Gate 标成 PASS。

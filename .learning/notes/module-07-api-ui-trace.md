@@ -1161,3 +1161,73 @@ PASS: NOT CLAIMED
 > 模型提建议，确定性代码做决定，API 整理稳定事实，UI 负责讲清楚，trace 负责拿证据。
 
 这就是从“能跑的 Agent”走向“能被人安全使用和工程化排障的 Applied AI 系统”的关键一步。
+
+---
+
+## 33. Learner Q&A：为什么完整工程看起来仍只是“分析按钮”
+
+### 用户反馈（2026-08-11）
+
+> 当前 Demo 单从前端交互看，只像融入 AI 分析助手的普通信息流客户端；看不出工程工作的含金量，也不知道怎样给面试官讲项目意义。
+
+这不是 Challenge 作答，也不是失败尝试；它暴露的是本模块 UI 教学和产品表达没有完成。
+
+### 导师诊断
+
+旧 UI 按内部模块排列：
+
+```text
+Analysis -> Evidence -> Plan -> Approval -> Trace -> Summary
+```
+
+但用户和面试官需要先得到：
+
+```text
+它完成了什么？
+它阻止了什么？
+谁拥有最后权限？
+失败后为什么不会重复写？
+```
+
+旧首屏标题和 CTA 又是 `Analyze & Plan`，所以页面把 ActMail 错误定义成分析助手。approval、receipt、idempotency 和 checkpoint 即使已经实现，藏在首屏之外也不能自动形成产品意义。
+
+### 第一性原理澄清
+
+邮件是自然语言，真正工作是外部状态变化。模型适合理解模糊语言，但外部副作用必须具备：
+
+- 确定参数；
+- 明确权限；
+- 可验证回执；
+- 可恢复执行；
+- 不重复副作用。
+
+所以项目核心不是“AI 分析邮件”，而是：
+
+> 用 deterministic control plane 把 probabilistic proposal 变成 governed, verifiable action。
+
+### 本轮 UI 修正
+
+1. 首屏直接显示 `AI proposes -> Code validates & gates -> You authorize -> Receipts prove effects`；
+2. CTA 改为 `Build controlled action plan`；
+3. approval 阶段先显示 `2 safe complete / 2 awaiting / 0 early writes`；
+4. success 阶段先显示 `4/4 verified / 2 authorized writes / 4 receipts`；
+5. partial 阶段把定向 retry 放到 outcome 附近；
+6. recovered 阶段显示 3 个动作保持 1 attempt、只有日历动作被重试；
+7. analysis、RAG 和 trace 保留在可展开 engineering proof 中；
+8. 新增 Presenter Mode，按真实 run 状态提供逐步口语讲稿。
+
+完整第一性原理解释、90 秒逐字稿、源码带读、Why/Why Not、失败模式和新 Challenge 见同目录 `demo-product-narrative.md`。这份文件是独立学习材料，不依赖聊天记录。
+
+### 本轮验证
+
+```text
+Relevant API/adversarial tests: 29 passed
+Browser: normal approval chain passed
+Browser: partial -> targeted retry -> recovered passed
+Action attempts after recovery: 1, 1, 1, 3
+Browser console: 0 error / 0 warning
+```
+
+### 未解决学习缺口
+
+用户尚未独立回答“为什么旧 UI 会隐藏价值”“为什么 recovered 必须独立解释”“怎样用一句英文区别普通 AI inbox 与 ActMail”。因此 Module 7 继续保持 `EXPLAINING / NOT_ASSESSED`，不标 PASS。

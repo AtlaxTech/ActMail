@@ -11,9 +11,9 @@
 
 ## 当前模块
 
-- 工程：Final Defense & Delivery 已完成；10/10 eval case、13/13 gate、全量 `82 passed`，真实浏览器正常链与失败恢复链均通过。
+- 工程：Final Defense & Delivery 与 Demo Product Narrative Remediation 已完成；10/10 eval case、13/13 gate、全量 `83 passed`，真实浏览器正常链、精确审批、失败恢复和恢复证明链均通过。
 - 学习：模块 4–8 均为 `EXPLAINING / NOT_ASSESSED`；Challenge 与标准口语答案已记录，等待用户日后对照学习或独立作答。
-- 交付：完整本地 Demo、README 启动/验收步骤、Final Defense 学习笔记均已就绪。工程实现完成；用户 Product/Engineering/Interview Gate 尚未手工执行，因此 guided build 不标 PASS。
+- 交付：完整本地 Demo、内置 Presenter Mode、README 90 秒面试脚本、Final Defense 与 Product Narrative 学习笔记均已就绪。工程实现完成；用户 Product/Engineering/Interview Gate 尚未手工执行，因此 guided build 不标 PASS。
 
 ## 模块进度
 
@@ -26,7 +26,7 @@
 | 4. Graph & Planning | COMPLETE | EXPLAINING / NOT_ASSESSED | 累计 40 个测试；Challenge 标准答案已提供，用户未作答 |
 | 5. Permission & Resume | COMPLETE | EXPLAINING / NOT_ASSESSED | 累计 45 个测试；精确批准、拒绝、SQLite resume 已验证 |
 | 6. Reliability | COMPLETE | EXPLAINING / NOT_ASSESSED | 累计 50 个测试；幂等、crash recovery、partial/retry 已验证 |
-| 7. API, UI & Trace | COMPLETE | EXPLAINING / NOT_ASSESSED | API 新增 11 passed，全量 61 passed；桌面/窄屏浏览器主链、0 console error/warning、截图已验证 |
+| 7. API, UI & Trace | COMPLETE | EXPLAINING / NOT_ASSESSED | Product Narrative remediation 后全量 83 passed；首屏定位、Presenter、approval、recovery、recovered、桌面/窄屏已验证 |
 | 8. Evals & Defense | COMPLETE | EXPLAINING / NOT_ASSESSED | 10/10 eval cases；13/13 hard gates；全量 65 passed |
 | Final Defense & Delivery | COMPLETE | EXPLAINING / NOT_ASSESSED | 15 个 adversarial tests；全量 82 passed；正常/失败/恢复/记忆/reset/窄屏浏览器复核通过 |
 
@@ -44,6 +44,12 @@
 - 2026-08-11：窄屏有效宽 473px，document width 473px，7 张卡片 16–457px，无横向溢出。
 - 2026-08-11：最终 `.venv/bin/pytest -q` → `82 passed, 1 third-party deprecation warning`。
 - 2026-08-11：最终 `.venv/bin/python evals/runner.py` → `10/10 cases, 13/13 gates, Overall PASS`。
+- 2026-08-11：用户指出 Demo 的产品价值不可见；原 UI 被诊断为按内部技术模块而非用户因果问题组织，不能把工程完成冒充产品表达完成。
+- 2026-08-11：Demo Product Narrative remediation 相关 API/adversarial tests → `29 passed`；全量 `.venv/bin/pytest -q` → `83 passed, 1 third-party deprecation warning`。
+- 2026-08-11：改版后 eval → `10/10 cases, 13/13 gates, Overall PASS`；plan p95 `33.04 ms`，approved p95 `15.53 ms`。
+- 2026-08-11：Browser 首屏展示 AI/Code/User/Receipt 责任边界；approval 显示 `2 safe / 2 waiting / 0 early`；普通成功显示 `4/4 / 2 / 4`。
+- 2026-08-11：Browser 故障链显示 partial 后只有一个首屏可见定向 Retry；恢复终态显示 3 个动作保持 1 attempt、1 个动作被重试、4/4 receipts；action attempts 为 `1, 1, 1, 3`；console 0 error/warning。
+- 2026-08-11：Browser 窄屏有效宽 520px、document width 520px；outcome 与 approval 卡片位于 16–504px，无横向溢出；临时 viewport 已恢复。
 
 ## 已有学习证据
 
@@ -59,6 +65,6 @@
 
 ## 下一入口
 
-- 用户按 README 启动项目并执行 Product Demo Gate。
+- 用户按 README 启动项目，打开 `Show presenter mode`，按内置 90 秒脚本执行 Product Demo Gate。
 - 用户阅读模块 4–8 与 Final Defense 笔记后，可恢复 Challenge/Engineering/Interview Gate。
 - 在用户亲自完成这些 Gate 前，学习状态继续保持 `NOT_ASSESSED`，不冒充 guided build PASS。

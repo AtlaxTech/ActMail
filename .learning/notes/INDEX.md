@@ -18,9 +18,12 @@ New module files follow [TEMPLATE.md](TEMPLATE.md). Do not overwrite earlier att
 | 7. API, UI & Trace | [module-07-api-ui-trace.md](module-07-api-ui-trace.md) | USER_ASSESSMENT_DEFERRED; reference answers provided | NOT_ASSESSED | — |
 | 8. Evals & Defense | [module-08-evals-defense.md](module-08-evals-defense.md) | USER_ASSESSMENT_DEFERRED; reference answers provided | NOT_ASSESSED | — |
 | Final Defense & Delivery | [final-defense-delivery.md](final-defense-delivery.md) | USER_ASSESSMENT_DEFERRED; reference answers provided | NOT_ASSESSED | — |
+| Demo Product Narrative Remediation | [demo-product-narrative.md](demo-product-narrative.md) | USER_FEEDBACK_RECORDED; spoken reference answers provided | NOT_ASSESSED | — |
 
 ## Review Queue
 
 Modules 1–3 have passed Challenges and their detailed review queue is tracked in `.learning/progress.md`. Modules 4–8 reference answers do not schedule a review because the user has not independently answered them. These answers are useful for study, never evidence of mastery.
 
 Final Defense 记录提交前对抗测试、三次真实缺陷发现、PRD 对照、浏览器验收和交付 Challenge。它是工程交付笔记，不把用户尚未完成的 Product/Engineering/Interview Gate 标成 PASS。
+
+Demo Product Narrative Remediation 记录用户指出“项目看起来只有分析功能”后的根因、第一性原理产品定位、UI 信息架构修正、Presenter Mode、90 秒面试脚本、源码带读和恢复链浏览器证据。该反馈说明工程交付曾经完成，但产品表达没有完成；两者不能混为一谈。

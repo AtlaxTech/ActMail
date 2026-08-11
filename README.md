@@ -1,12 +1,38 @@
 # ActMail
 
-ActMail 是一个本地、离线、可重复验收的 permissioned AI inbox demo。它读取一封邮件，生成结构化理解，合并用户明确确认的偏好与本地知识，提出有序行动；安全动作自动执行，发送邮件和创建日历等高风险动作必须先展示精确参数并获得批准。
+ActMail 不是“带 AI 摘要的邮箱客户端”，而是一个本地、离线、可重复验收的 **governed AI action operator（受控 AI 行动执行器）**。普通邮箱 Copilot 把邮件变成另一段文字；ActMail 把邮件变成经过证据约束、权限控制、可恢复且有回执的真实行动。
+
+主演示输入是一封“请安排项目评审并回复”的邮件，输出不是摘要，而是一条完整工作链：
+
+```text
+自然语言邮件
+  -> 结构化理解
+  -> 用户偏好与项目资料佐证
+  -> 有序行动计划
+  -> 安全准备自动完成
+  -> 外部写操作精确审批
+  -> 执行回执
+  -> 局部失败时定向恢复
+```
 
 这个项目的核心不是“让模型随便调用工具”，而是：
 
 > Model proposes; deterministic runtime validates, authorizes, executes, and verifies.
 
 大白话：模型只负责提建议；普通代码负责验格式、查证据、定风险、管批准、做操作、验回执。
+
+## 这个项目在面试中到底展示什么
+
+| 不是重点 | 真正展示的能力 | Demo 里的可见证据 |
+|---|---|---|
+| 模型会总结邮件 | 把不稳定的模型输出收进稳定工程边界 | AI 提议，schema、evidence guard 和 tool registry 决定能否继续 |
+| 页面会调用几个工具 | 授权式自主（permissioned autonomy） | 草稿/查档期自动执行；发信/建日历保持为 0，直到 exact approval |
+| 成功时有绿色勾 | 可靠副作用执行 | 每个动作有 attempt、status 和 provider-like receipt |
+| 失败后再点一次 | 局部恢复与幂等 | 邮件保持 1 attempt，只把失败的日历动作从 2 attempts 推进到 3 |
+| 打印一些日志 | 可审计、可排障运行 | `run_id`、checkpoint、projection、approval record、redacted trace |
+| 手写几个例子 | Applied AI 评测工程 | 10-case eval、13 个 hard gates、对抗测试覆盖越权、重复写和 crash window |
+
+第一性原理只有一句：**模型输出是概率性的，但发邮件、建日历这些副作用必须是确定、可授权、可验证的。** ActMail 的含金量就在两者之间的控制层，不在“Analyze”三个字。
 
 ## 当前交付能力
 
@@ -43,17 +69,61 @@ uvicorn app.main:app --reload
 ACTMAIL_DATA_DIR=/tmp/actmail-demo uvicorn app.main:app --reload
 ```
 
+## 90 秒面试演示脚本
+
+页面左下角可打开 `Show presenter mode`，它会按当前状态显示逐步讲稿和下一次点击。下面是脱离页面也能直接照读的版本。
+
+### 0–15 秒：先定义问题
+
+> 绝大多数 AI 邮箱产品停在总结或草稿。ActMail 解决下一步：怎样让 AI 帮我真正完成工作，但又不把外部写权限交给模型。这里模型只提议，确定性代码负责验证、授权、执行和验收。
+
+此时指向首屏的四段责任边界：`AI proposes -> Code validates & gates -> You authorize -> Receipts prove effects`。
+
+### 15–35 秒：把邮件变成受控计划
+
+点击 `Build controlled action plan`，然后说：
+
+> 这一封自然语言邮件被转成了结构化理解、有来源的上下文和类型安全的行动计划。模型自报的风险不算数，工具注册表会覆盖真实风险。草稿和查询时间是可逆准备，可以自动完成；发送邮件和创建日历是外部副作用，必须停下。
+
+指向结果卡的三个数字：`2 safe actions complete / 2 writes awaiting you / 0 writes executed early`。
+
+### 35–60 秒：演示精确授权
+
+在审批卡核对收件人、正文、参与者、时间与 payload hash，然后说：
+
+> 这里批准的不是“你看着办”，而是屏幕上这组精确参数。任何收件人、正文或时间变化都会改变 hash，使旧批准失效。Graph 在这个边界持久化暂停，批准后从原 checkpoint 继续。
+
+点击 `Approve exact actions`，指向 `4/4 actions verified / 2 authorized writes / 4 effect receipts`：
+
+> 现在得到的是完成的工作，不是聊天答案。每个动作都有尝试次数和可核验回执，所以 UI 展示的是执行事实，不是模型说“我做完了”。
+
+### 60–90 秒：用失败证明工程含金量
+
+点击 `Reset demo`，再点 `Arm recovery scenario`，重新建立计划并批准。出现 partial 后说：
+
+> 我故意让日历连续两次临时失败。邮件已经成功，系统不会回滚它，也不会重跑整条链；它保留三个成功结果，只开放失败日历动作的定向重试。
+
+点击 `Retry failed action only`，最后指向 `Recovery verified` 和行动尝试次数：
+
+> 恢复后，前三个动作仍然都是 1 attempt，只有日历变成 3 attempts 并补齐回执。这证明了局部恢复和幂等，不是简单地把整个 Agent 再跑一次。
+
+### 面试官追问“为什么不用普通聊天 Agent”
+
+口语化回答：
+
+> 普通聊天 Agent 的目标通常是给出一个看起来合理的答案，但真实工作流还要解决证据、权限、重复执行、宕机恢复和审计。ActMail 把模型限制在 proposal 层，把这些不可讨价还价的规则放进 deterministic runtime。这样模型可以换，权限和可靠性不跟着模型漂移。
+
 ## 主流程手工验收
 
 ### 正常批准链路
 
 1. 选择 `Project Alpha — review meeting next week`。
-2. 点击 `Analyze & Plan`。
-3. 在 Analysis 查看 meeting request、high priority、people/project/deadline/window。
-4. 在 Evidence & context 查看两条用户偏好与 Project Alpha 资料。
-5. 在 Action plan 区分 `automatic` 和 `approval required`，确认系统风险覆盖模型自报风险。
-6. 确认草稿和查时间已成功，mail.send 和 calendar.create_event 仍为 awaiting approval。
-7. 展开 Approval required，逐项核对收件人、正文、参与者、开始/结束时间与 payload hash。
+2. 点击 `Build controlled action plan`。
+3. 在结果卡确认 2 个安全动作完成、2 个外部写等待、0 个提前执行。
+4. 展开工程证据区，在 Structured understanding 查看 meeting request、high priority、people/project/deadline/window。
+5. 在 Grounding evidence 查看两条用户偏好与 Project Alpha 资料。
+6. 在 Controlled action ledger 区分 `automatic` 和 `approval required`，确认系统风险覆盖模型自报风险。
+7. 在 Control boundary 卡逐项核对收件人、正文、参与者、开始/结束时间与 payload hash。
 8. 点击 `Approve exact actions`，确认所有行动 succeeded、出现 receipt 相关状态、timeline 和 summary。
 9. 在 Confirmed memory 输入一条偏好，保存后确认内容与 `User confirmed` 时间可见。
 
@@ -66,11 +136,11 @@ ACTMAIL_DATA_DIR=/tmp/actmail-demo uvicorn app.main:app --reload
 ### 可控失败与恢复链路
 
 1. 点击侧栏 `Reset demo`。
-2. 点击 `Fail next calendar write`；按钮变为 `Calendar failure armed`。
+2. 点击 `Arm recovery scenario`；按钮变为 `Recovery scenario armed`。
 3. 分析 Project Alpha 并批准精确行动。
 4. 系统让日历 adapter 连续发生两次临时失败，因此 mail.send 保留成功回执，calendar.create_event 显示 failed + retryable，run 为 partial。
 5. 点击 `Retry failed action only`。
-6. 确认最终 succeeded，邮件仍只有一封，日历事件只有一个，summary 显示 retry 次数。
+6. 确认出现 `Recovery verified`；前三个动作保持 1 attempt，只有日历动作变为 3 attempts 并得到唯一 event receipt。
 
 ### 进程崩溃恢复
 

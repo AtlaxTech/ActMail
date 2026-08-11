@@ -10,8 +10,9 @@
 
 ## 当前教学状态
 
-- 状态：`EXPLAINING`（讲解已完成，进入 Learner Q&A，等待用户提问或确认 readiness）
+- 状态：`EXPLAINING`（Q2 DEFERRED：用户反馈 provider abstraction 没讲透，回 EXPLAINING 补课）
 - Build 完成：8/8 模块 2 测试绿；模块 1 回归 9/9 绿；合计 17 passed。
+- Q1：`ANSWERED_PASS`。Q2：`DEFERRED`（教学设计问题，非用户失败）。
 
 ## 前置知识（Foundation）
 
@@ -23,8 +24,9 @@
 
 - **model proposal / 模型提议**：模型返回的原始 JSON（dict）。可能缺字段、枚举越界、带多余 key。是"建议"，不是"事实"。
 - **system fact / 系统事实**：经过 Pydantic 校验通过后的 `EmailAnalysis` 对象。下游节点只能看到这个。
-- **provider / 提供方**：具体调模型的实现（FakeModel 确定性、LiveModel 真实 API）。满足同一个 `ModelProvider` 协议。
-- **provider abstraction / 提供方抽象**：业务代码依赖协议而非具体实现，fake/live 可替换，下游零改动。
+- **provider / 提供方**：具体调模型的**实现**（`FakeModel` 确定性、`LiveModel` 真实 API）。是"真正干活的人"，不是抽象。
+- **provider abstraction / 提供方抽象**：用一份"岗位说明书"（`ModelProvider` Protocol）规定能力，**不绑死**某个具体实现。说明书（抽象）自己不干活，只规定"得有什么方法"；具体实现（`FakeModel`/`LiveModel`）才干活。调用方（gateway）只认说明书，换实现不用改调用方。一句话：**说明书不是人**。
+- **Protocol / 协议**：Python `typing.Protocol`，定义"有这些方法就算满足"，不要求继承。`ModelProvider` 是 Protocol：任何有 `name` + `analyze_email` 的类都算 provider。
 - **gateway / 网关**：`ModelGateway`，唯一让 raw proposal 变成 system fact 的门。负责校验 + repair。
 - **schema repair / 结构修复**：第一次校验失败 → 把 validation errors 带回给模型 → 重试一次。第二次再失败 → `FAILED`。
 - **structured output / 结构化输出**：让模型在解码时就被约束成指定 JSON schema（live 用 `response_format` json_schema）。
@@ -50,6 +52,25 @@
 - contract 邮件：`confidence=0.4` + uncertainties 非空 → 通过 AC-8 validator。
 - 故意坏 provider：第一次 `intent="not_a_valid_intent"` → `ValidationError` → repair → 第二次正确 → `repair_attempts=1`。
 - 永远坏 provider：两次都脏 → `OutputSchemaInvalid`。
+
+### Provider Abstraction 类比（2026-08-11 澄清版，替代原"provider=传菜员"的模糊映射）
+
+用户反馈：原类比把 `provider` 说成"传菜员"，但没说清"抽象（Protocol）vs 具体实现（`FakeModel`/`LiveModel`）"的关系，导致混淆。改用对应表钉死三者：
+
+| 代码 | 餐厅 | 抽象还是具体 |
+|---|---|---|
+| `ModelProvider` Protocol | 传菜员的**岗位说明书**（一张纸） | 抽象 |
+| `FakeModel` / `LiveModel` | **两个来应聘的传菜员**（机器人、真人） | 具体实现 |
+| `ModelGateway` | **餐厅经理** | 调用方 |
+
+三个关系：
+1. **说明书（抽象）不是人**——它是张纸，规定"想当传菜员必须会递单子"，但它自己不会递单子。`ModelProvider` 自己不干活，只规定"你得有 `analyze_email` 方法"。
+2. **传菜员（具体实现）才是干活的人**——机器人和真人都满足说明书，但递单方式不同（机器人查表、真人打电话）。`FakeModel`/`LiveModel` 各自实现 `analyze_email`，内部不同。
+3. **经理（调用方）只认说明书**——招人只问"你满足说明书吗"，不问"你是机器人还是真人"。所以 gateway 构造函数参数写的是 `ModelProvider`（说明书类型），不是 `FakeModel`/`LiveModel`。
+
+**用户复述（已掌握的核心因果）**：Provider Abstraction 提供了一个抽象方法，方便后续拓展，不绑定某个具体的实现，否则牵一发而动全身、改动成本过高。
+
+**反事实**：换 provider（电话点单 → APP 点单）时，协议做法只新增一个满足 Protocol 的类（新应聘者），经理/后厨零改动；直调 SDK 做法要改每个调用点，漏一个就 bug。
 
 ## Behavior（新增可观察行为）
 
@@ -156,4 +177,75 @@ Email ──> ModelGateway.analyze_email(email)
 
 ## Learner Q&A 记录
 
-- 尚未开始模块 2 自由问答。后续每个问题、澄清、是否解决和剩余缺口追加于此。
+> **索引**：以下每轮问答的澄清结论已整合进正式讲解——Vocabulary 的 `provider abstraction`/`Protocol` 词条 + Analogy 的"Provider Abstraction 类比（澄清版）"小节。复习时直接读那两处，不用拼凑本区摘要。
+
+- 2026-08-11：讲解完成后用户未追问，直接表示"准备好了"。无开放问题。
+- 2026-08-11（Q2 DEFERRED 补讲）：用户对 Q2 反馈"这个你有讲过么？"。原讲解只在术语表 + Why/WhyNot 一句话带过 provider abstraction，没专门带读代码，属教学设计不足。回 EXPLAINING 补讲：
+  - 类比：`ModelProvider` Protocol = 传菜员"岗位说明书"（要求 `name` + `analyze_email`），不规定是机器人还是真人。`FakeModel`/`LiveModel` 都满足说明书，gateway 只认说明书不认人。
+  - 带读：`base.py` 的 `ModelProvider`（`name: str` + `analyze_email -> ModelCallResult`）；`gateway.py` 的 `__init__(provider: ModelProvider)` 只依赖协议，无 `isinstance`/`import openai`；`fake.py` 和 `live.py` 各自实现 `name`+`analyze_email`。
+  - Why 协议 vs 直调 SDK：测试（FakeModel 不联网不密钥、本地确定性）+ 换 provider 只改一个文件。
+  - 反事实：换 provider 时，协议做法只新增一个满足 Protocol 的类，gateway/下游零改动；直调做法要改每个调用点，漏一个就 bug。
+  - 限制：多一层抽象有仪式感，永不换模型且不测试时直调更省事；但 ActMail 要 fake/live 双跑 + evals，必需。
+  - 是否解决：**已解决**。用户用自己的话复述："Provider Abstraction 提供了一个抽象方法，方便后续拓展，不绑定某个具体的实现，否则牵一发而动全身、改动成本过高"——核心因果（抽象接口 + 不绑实现 + 改动成本）独立成立，已能答 Q2。
+  - 用户反馈：原讲解 + 补讲都偏啰嗦、类比不够明确；用户自己一句话讲透。后续教学注意更简洁，先让用户复述再判断是否需要补。
+  - 2026-08-11（类比澄清 #2）：用户反馈"把抽象方法类比成传菜员、具体方法类比成收银台"导致混乱，分不清抽象与具体实现的关系。根因：之前没强调"说明书≠人"，把"传菜员"既当具体实现又说成满足说明书，用户混淆。改用**对应表**钉死三者：`ModelProvider` Protocol = 岗位说明书（抽象，一张纸，自己不干活）；`FakeModel`/`LiveModel` = 应聘的传菜员（具体实现，真正干活）；`ModelGateway` = 餐厅经理（调用方，只认说明书）。关键一句：**说明书不是人**。结论已整合进 Analogy"Provider Abstraction 类比（澄清版）"小节。
+
+### 教学 lesson（2026-08-11，用户反馈）
+
+1. **大白话要更白**：用户两次反馈讲解偏啰嗦、术语堆叠。应先给一句话结论，再给最小类比，用户复述对了就停，不追加。
+2. **类比映射要先给对应表**：多角色类比（说明书/传菜员/经理）必须先用表格钉死"谁对应谁、谁是抽象谁是具体"，否则用户会把抽象和具体搞反。
+3. **Q&A 澄清必须回写正式讲解**：只在 Q&A 区写摘要不够。澄清后的更好版本要整合进 Vocabulary/Analogy 等正式讲解部分，让 note 能脱离聊天独立复习（AGENTS.md + Playbook §4.3.4）。这是本次最重要的纠正——用户明确指出"没有根据问答更新讲解"导致复习时间成本增加、可能被旧版误导。
+
+## 当前 Challenge（Q1，2026-08-11，状态 ANSWERED_PASS）
+
+**题目**：还是那个餐厅。顾客（模型）口述点单，传菜员（provider = LiveModel，真人偶尔抄错）抄成单子递给收银台（gateway）。这次顾客口述的菜名是 `meeting_request`，但传菜员第一遍抄成了 `intent: "meeting"`（不是合法菜名，不在 `Intent` 枚举里）。
+
+请用大白话讲：
+1. 这张单子在收银台会走哪几步？在哪一步被挡下？挡下之后收银台做什么（注意：不是直接放行，也不是直接退单整桌停）？
+2. 关键区别：传菜员递进来的"单子"（raw dict / proposal / 提议）和最后送进后厨的"已确认订单"（`EmailAnalysis` / system fact / 系统事实）是什么关系？为什么后厨永远看不到那张抄错的单子，哪怕只抄错一个字？
+
+**目标源码**：
+- `app/model/gateway.py` 的 `analyze_email`（Attempt1 → validate → fail → Attempt2 repair → validate → `OutputSchemaInvalid`）
+- `app/model/base.py` 的 `ModelCallResult`（proposal 容器）vs `AnalyzeResult`（fact 容器）
+
+**考察点**：
+- proposal = 未验证的 raw dict；fact = 验证过的 `EmailAnalysis`；gateway 是两者之间唯一的门。
+- 第一次 `ValidationError` → repair（带 errors 重试一次），不是直接放行、也不是直接 FAILED。
+- raw dict 不离开 gateway → 后厨（下游）只看到 fact → 模型输出不可信，必须确定性代码验证。
+- 第二次再失败才 `OutputSchemaInvalid`（run FAILED）。
+
+**用户原始回答（2026-08-11）**：
+> 1. 会走到ModelGateway 也就是收银台。拿到单子会先用schema验证一遍，当前抄错了，验证不通过，会把错处圈出来让传菜员重新抄一遍，也就是repair。如果重抄后还是错则会直接退单OutputSchemaInvalid → FAILED。如果通过了，单子状态变成已确认订单（system fact）然后送进下游节点。
+> 2. 正如第一问回答中描述的流程。前者是建议，后者是事实。抄错的单子会直接被收银台拒绝，第一次重抄第二次退单，所以后厨永远拿不到抄错的单子。
+
+**反馈**：
+- **Correct**：走 `ModelGateway`（收银台）→ 先 schema 验 → 抄错不通过 → 圈出错误 repair（重抄）→ 再错 `OutputSchemaInvalid`/`FAILED` → 过则成 system fact 送下游；proposal=建议、fact=事实；后厨拿不到抄错的单子。流程完整、核心因果独立成立。
+- **Missing（非阻塞）**：
+  - 没点出"raw dict 不离开 gateway"的**类型层**保证——gateway 返回 `AnalyzeResult`（装 `EmailAnalysis`），`ModelCallResult`（装 raw dict）不在返回值里，下游类型上就拿不到 proposal。后厨看不到错单不只是"收银台记得拒绝"，更是"返回类型只装 fact"。
+  - 没引用具体源码位置（`gateway.py` 的 `analyze_email` Attempt1/Attempt2、`base.py` 的 `ModelCallResult` vs `AnalyzeResult`）。
+  - 没给失败场景（如：live provider 网络超时不是 schema 错，repair 管不了，归模块 6 上层重试）。
+- **Incorrect**：无。"第一次重抄第二次退单"表述略绕但因果没错。
+- **Stronger answer**：单子进 `ModelGateway.analyze_email` → Attempt1 `provider.analyze_email()` 返回 `ModelCallResult(raw_output=dict)` → `EmailAnalysis.model_validate(raw_output)` → `intent="meeting"` 不在 `Intent` 枚举 → `ValidationError` → 提取 errors → Attempt2 `provider.analyze_email(..., repair_context=errors)` 重抄 → 再 validate → 过则 `AnalyzeResult(repair_attempts=1)` 送下游，不过则 `OutputSchemaInvalid`。proposal 是 `ModelCallResult.raw_output`（dict，未验证），fact 是 `AnalyzeResult.analysis`（`EmailAnalysis`，已验证）；gateway 是唯一把前者变成后者的地方，返回类型只装 fact，所以下游**类型上**就拿不到 raw dict——哪怕只抄错一个字，`ValidationError` 照样抛，dict 照样不离开 gateway。失败场景：repair 只管 schema 形状不管网络；`LiveModel` 超时属 Transient，归模块 6 上层重试。
+- **状态**：`ANSWERED_PASS`
+
+## 当前 Challenge（Q2，2026-08-11，状态 DEFERRED — 教学设计问题，非用户失败）
+
+> 2026-08-11：用户对 Q2 反馈"这个你有讲过么？"。原讲解术语表和 Why/WhyNot 里只是一句话带过 provider abstraction，没专门带读代码、没讲透，属教学设计不足。按 Playbook §4.6 标 `DEFERRED`，回 EXPLAINING 补课（见 Learner Q&A 记录）。重讲后重新问 readiness，再决定是否重新出 Q2。
+
+**题目**：我们让传菜员满足同一个"传菜员协议"（`ModelProvider`），不管是机器人传菜员（`FakeModel`）还是真人电话传菜员（`LiveModel`），收银台（gateway）用同一套方式对待它们。另一种做法是：收银台直接自己打电话去总店点单（业务代码直调 openai SDK），不设传菜员这个中间层。
+
+请用大白话讲：
+1. 为什么选"传菜员协议"而不是"收银台自己打电话"？给一个真实理由。
+2. 反事实：如果以后要从"电话点单"换成"APP 点单"（换 provider），两种做法各要改哪里？哪种更省事、更不容易漏？
+
+**目标源码**：
+- `app/model/base.py` 的 `ModelProvider` Protocol（fake/live 共用）
+- `app/model/gateway.py` 依赖 protocol 而非具体 provider
+- `app/model/fake.py` 与 `app/model/live.py` 都满足同一协议
+
+**考察点**：
+- provider abstraction：业务代码依赖协议而非具体实现，fake/live 可替换，下游零改动。
+- Why Not 直调 SDK：难测试（要联网/mock）、raw dict 到处流、换 provider 改多处。
+- 反事实（§7.2）：换 provider 时，协议做法只换一个 provider 实现，gateway/下游不动；直调做法要改每个调用点。
+
+**用户原始回答**：_待作答_

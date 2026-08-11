@@ -11,9 +11,9 @@
 
 ## 当前模块
 
-- 工程：Final Defense & Delivery 与 Demo Product Narrative Remediation 已完成；10/10 eval case、13/13 gate、全量 `83 passed`，真实浏览器正常链、精确审批、失败恢复和恢复证明链均通过。
+- 工程：AI-native 产品重构正在进行；Module 9 Dimension 设计源迁移已完成，功能与浏览器改版尚未完成。
 - 学习：模块 4–8 均为 `EXPLAINING / NOT_ASSESSED`；Challenge 与标准口语答案已记录，等待用户日后对照学习或独立作答。
-- 交付：完整本地 Demo、内置 Presenter Mode、README 90 秒面试脚本、Final Defense 与 Product Narrative 学习笔记均已就绪。工程实现完成；用户 Product/Engineering/Interview Gate 尚未手工执行，因此 guided build 不标 PASS。
+- 交付：旧 Demo 仍可运行，但新的 Dimension UI/UX、Work Brief、Action Packet、RAG 证据镜头和运行地图尚在构建；不得标记本轮重构完成。
 
 ## 模块进度
 
@@ -29,8 +29,12 @@
 | 7. API, UI & Trace | COMPLETE | EXPLAINING / NOT_ASSESSED | Product Narrative remediation 后全量 83 passed；首屏定位、Presenter、approval、recovery、recovered、桌面/窄屏已验证 |
 | 8. Evals & Defense | COMPLETE | EXPLAINING / NOT_ASSESSED | 10/10 eval cases；13/13 hard gates；全量 65 passed |
 | Final Defense & Delivery | COMPLETE | EXPLAINING / NOT_ASSESSED | 15 个 adversarial tests；全量 82 passed；正常/失败/恢复/记忆/reset/窄屏浏览器复核通过 |
+| 9. Dimension Design System | COMPLETE | EXPLAINING / NOT_ASSESSED | Refero Extended DESIGN.md、Tokens、CSS Variables、Tailwind Theme 已统一；用户未独立作答 |
 
 ## 本次实际验证
+
+- 2026-08-11：锁定 Refero Dimension style `fbcf9cbb-7c6b-449d-862a-bce521a8ab1d` 和 1440×1024 官方参考图。
+- 2026-08-11：旧 ChatGPT `DESIGN.md`、`tokens.json`、`variables.css`、`theme.css` 已替换为 Dimension 设计源；本轮功能与视觉实现仍为 IN_PROGRESS。
 
 - 2026-08-11：`.venv/bin/pytest -q` → `61 passed, 1 third-party deprecation warning`。
 - 2026-08-11：模块 7 改动后原有 `.venv/bin/pytest -q` 检查仍为 `50 passed`（该次运行发生在新增 API tests 之前）。

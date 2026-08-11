@@ -47,8 +47,19 @@
 **Q1 纠正**：`slack.post` 死在收银台第①步（菜名不在菜单），**不是** registry 层；registry 是模块 5 的 risk 覆盖，跟工具名合法性是两码事。
 
 **Q3b 答案**：保留 `model_risk` 是为在小票上展示"顾客说不辣 / 菜单说辣"的对比，让用户一眼看出"模型想降级、被系统拦下"。
-
 **Why Not 通用单子**（`tool:str + args:dict`）：不认菜名、不管多余料，后厨得自己验单，失了边界拒绝这条停顿证据。
+
+### 逐行拆解 ProposedAction（2026-08-11，actions.py:64-73）
+
+用户要求拆 `ProposedAction = Annotated[Union[...], Field(discriminator="tool")]` 那一行，拆成 3 块：
+
+- **`Union[5 个 args model]`** = 5 张配料单摞一起；一个行动提议可能是这 5 种工具形状之一。
+- **`Field(discriminator="tool")`** = 使用说明：按 `tool` 字段分流，一步跳到对应配料单。不用它会挨个试 5 张，慢且歧义；这就是 "discriminated"（判别式）的含义。
+- **`Annotated[X, Y]`** = 把类型 X 和说明 Y 打包成套装。因为"用 discriminator 分流"这条说明要贴到 Union 上，需要 Annotated 当贴标签工具。
+
+**整行** = "5 张配料单 + 说明书：按 tool 分流"。Pydantic 看 tool → 跳配料单 → 检查配料；菜名不在 5 张 `Literal` 里 → 退单（ValidationError）。`slack.post` 就这样被拒。
+
+**三概念速记**：Union=摞一起、discriminator=使用说明、Annotated=打包成套。
 
 ## Learner Q&A 记录
 

@@ -45,6 +45,21 @@ class AnalyzeResult(BaseModel):
     repair_attempts: int = 0
 
 
+class PlanResult(BaseModel):
+    """Validated AgentPlan + provenance, returned by the gateway (TECH_DESIGN §6.2).
+
+    `plan` has passed schema validation: it is a system fact. The plan's
+    evidence_refs are checked against retrieved context in guard_plan (module
+    4), not here — the gateway only owns the *shape* boundary, guard_plan
+    owns the *evidence* boundary.
+    """
+    plan: "AgentPlan"  # noqa: F821 — forward ref resolved at runtime
+    usage: ModelUsage
+    model: str
+    prompt_version: str
+    repair_attempts: int = 0
+
+
 class RepairContext(BaseModel):
     """Hints passed to a provider on a repair call (TECH_DESIGN §11.2).
 
@@ -99,8 +114,27 @@ class ModelProvider(Protocol):
         """
         ...
 
+    def build_plan(
+        self,
+        email: Email,
+        analysis: "EmailAnalysis",
+        context: list,
+        prompt_version: str,
+        *,
+        repair_context: RepairContext | None = None,
+    ) -> ModelCallResult:
+        """Return raw model output for the build_plan task (TECH_DESIGN §6.2).
 
-# Resolve the forward reference now that EmailAnalysis is importable.
+        Second and final model call: produces an ordered, evidence-grounded
+        AgentPlan. `context` is the list of retrieved ContextHit objects.
+        repair_context behaves the same as analyze_email.
+        """
+        ...
+
+
+# Resolve forward references now that domain types are importable.
 from app.domain.analysis import EmailAnalysis  # noqa: E402
+from app.domain.plan import AgentPlan  # noqa: E402
 
 AnalyzeResult.model_rebuild()
+PlanResult.model_rebuild()

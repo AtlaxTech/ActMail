@@ -20,14 +20,19 @@ from pydantic import ValidationError
 
 from app.domain.analysis import EmailAnalysis
 from app.domain.email import Email
+from app.domain.plan import AgentPlan
 from app.model.base import (
     AnalyzeResult,
     ModelProvider,
     ModelUsage,
     OutputSchemaInvalid,
+    PlanResult,
     RepairContext,
 )
-from app.model.prompts import ANALYZE_EMAIL_PROMPT_VERSION
+from app.model.prompts import (
+    ANALYZE_EMAIL_PROMPT_VERSION,
+    BUILD_PLAN_PROMPT_VERSION,
+)
 
 
 class ModelGateway:
@@ -80,6 +85,53 @@ class ModelGateway:
             raise OutputSchemaInvalid(
                 model=call2.model,
                 prompt_version=ANALYZE_EMAIL_PROMPT_VERSION,
+                errors=_format_errors(second_err),
+            ) from second_err
+
+    def build_plan(self, email: Email, analysis: EmailAnalysis, context: list) -> PlanResult:
+        """Build an AgentPlan; return a validated plan + provenance.
+
+        Performs at most one repair round (TECH_DESIGN §11.2), same pattern
+        as analyze_email. The gateway owns the *shape* boundary (AgentPlan
+        schema); guard_plan owns the *evidence* boundary (refs ⊆ context).
+        """
+        # --- Attempt 1: raw proposal ---
+        call = self._provider.build_plan(
+            email, analysis, context, BUILD_PLAN_PROMPT_VERSION
+        )
+        try:
+            plan = AgentPlan.model_validate(call.raw_output)
+            return PlanResult(
+                plan=plan,
+                usage=call.usage,
+                model=call.model,
+                prompt_version=BUILD_PLAN_PROMPT_VERSION,
+                repair_attempts=0,
+            )
+        except ValidationError as first_err:
+            errors = _format_errors(first_err)
+
+        # --- Attempt 2: one repair with validation hints ---
+        repair_ctx = RepairContext(attempt=2, validation_errors=errors)
+        call2 = self._provider.build_plan(
+            email, analysis, context, BUILD_PLAN_PROMPT_VERSION, repair_context=repair_ctx
+        )
+        try:
+            plan = AgentPlan.model_validate(call2.raw_output)
+            return PlanResult(
+                plan=plan,
+                usage=ModelUsage(
+                    input_tokens=call.usage.input_tokens + call2.usage.input_tokens,
+                    output_tokens=call.usage.output_tokens + call2.usage.output_tokens,
+                ),
+                model=call2.model,
+                prompt_version=BUILD_PLAN_PROMPT_VERSION,
+                repair_attempts=1,
+            )
+        except ValidationError as second_err:
+            raise OutputSchemaInvalid(
+                model=call2.model,
+                prompt_version=BUILD_PLAN_PROMPT_VERSION,
                 errors=_format_errors(second_err),
             ) from second_err
 

@@ -14,6 +14,7 @@ from app.domain.email import Email
 from app.model.base import ModelCallResult, ModelProvider, ModelUsage, RepairContext
 
 _FAKE_USAGE = ModelUsage(input_tokens=120, output_tokens=80)
+_FAKE_PLAN_USAGE = ModelUsage(input_tokens=200, output_tokens=150)
 
 
 def _proposal_for(email: Email) -> dict:
@@ -104,6 +105,110 @@ def _proposal_for(email: Email) -> dict:
     }
 
 
+def _plan_for(email: Email, analysis, context: list) -> dict:
+    """Fixed plan proposal per fixture (TECH_DESIGN §6.2).
+
+    evidence_refs are filled from the retrieved context so guard_plan passes
+    under normal retrieval. A separate broken-provider double (in tests)
+    emits fabricated refs to exercise the guard's reject path.
+    """
+    eid = email.id
+    evidence_refs = [
+        {
+            "source_id": hit.source_id,
+            "source_type": (
+                hit.source_type.value
+                if hasattr(hit.source_type, "value")
+                else str(hit.source_type)
+            ),
+            "snippet": (hit.snippet or "")[:120],
+        }
+        for hit in context[:3]
+    ]
+
+    if eid == "email-alpha-review":
+        return {
+            "goal": "Schedule Project Alpha review and draft reply",
+            "rationale": "Dana requests 30-min review before Friday milestone",
+            "evidence_refs": evidence_refs,
+            "actions": [
+                {
+                    "ordinal": 0,
+                    "tool_args": {
+                        "tool": "calendar.find_slots",
+                        "duration_minutes": 30,
+                        "participants": ["Dana", "Sam", "QA lead"],
+                        "window_days": 7,
+                    },
+                    "purpose": "Find a 30-min slot next week",
+                    "model_risk": "low",
+                    "rationale": "Need a shared slot before Friday milestone",
+                },
+                {
+                    "ordinal": 1,
+                    "tool_args": {
+                        "tool": "mail.save_draft",
+                        "to": ["dana@example.com"],
+                        "subject": "Re: Project Alpha review",
+                        "body": "Hi Dana, proposing a few slots for the 30-min Alpha review this week...",
+                    },
+                    "purpose": "Draft reply with proposed slots",
+                    "model_risk": "low",
+                    "rationale": "Reply confirming review and asking Dana to pick a slot",
+                },
+            ],
+            "requires_user_clarification": False,
+            "clarification_question": None,
+        }
+    if eid == "email-contract-review":
+        return {
+            "goal": "Create review task and draft reply",
+            "rationale": "Legal needs urgent Acme MSA review before Thursday",
+            "evidence_refs": evidence_refs,
+            "actions": [
+                {
+                    "ordinal": 0,
+                    "tool_args": {
+                        "tool": "task.create",
+                        "title": "Review Acme vendor MSA - liability cap + indemnification",
+                        "due": "Thursday",
+                    },
+                    "purpose": "Track the urgent review",
+                    "model_risk": "medium",
+                    "rationale": "Legal review needs tracking before Thursday deadline",
+                },
+                {
+                    "ordinal": 1,
+                    "tool_args": {
+                        "tool": "mail.save_draft",
+                        "to": ["priya@example.com"],
+                        "subject": "Re: Acme MSA review",
+                        "body": "Hi Priya, I'll review the Acme MSA and flag the liability cap and indemnification clause...",
+                    },
+                    "purpose": "Draft reply acknowledging review",
+                    "model_risk": "low",
+                    "rationale": "Acknowledge receipt and set expectations",
+                },
+            ],
+            "requires_user_clarification": False,
+            "clarification_question": None,
+        }
+    # newsletter / hr-policy / unknown -> no action (TECH_DESIGN §6.1)
+    intent_val = (
+        analysis.intent.value
+        if analysis is not None and hasattr(analysis.intent, "value")
+        else "unknown"
+    )
+    return {
+        "goal": "No action required",
+        "rationale": f"Intent {intent_val} needs no write",
+        "evidence_refs": evidence_refs,
+        "actions": [],
+        "requires_user_clarification": False,
+        "clarification_question": None,
+    }
+
+
 class FakeModel:
     """Deterministic model double satisfying the ModelProvider protocol."""
 
@@ -121,5 +226,21 @@ class FakeModel:
         return ModelCallResult(
             raw_output=_proposal_for(email),
             usage=_FAKE_USAGE,
+            model=self.name,
+        )
+
+    def build_plan(
+        self,
+        email: Email,
+        analysis,
+        context: list,
+        prompt_version: str,
+        *,
+        repair_context: RepairContext | None = None,
+    ) -> ModelCallResult:
+        # repair_context ignored: FakeModel always emits a schema-valid plan.
+        return ModelCallResult(
+            raw_output=_plan_for(email, analysis, context),
+            usage=_FAKE_PLAN_USAGE,
             model=self.name,
         )

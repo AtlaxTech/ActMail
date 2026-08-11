@@ -21,19 +21,24 @@
 
 **考察点**：slack.post 不在 5 张配料单的 Literal 里 → discriminator 找不到匹配分支 → 退单（ValidationError）；与 registry 无关（registry 是模块 5 risk 覆盖，不是工具名校验）。
 
+**用户原始回答（2026-08-11）**：
+> slack.post 会死在第一步，因为并不在定义中。它不是registry层。registry是模块5的risk覆盖，跟工具名合法性是两回事。
+
+**反馈**：
+- **Correct**：死在第一步（菜名检查）、不在定义中（不在 5 个 Literal 里）、与 registry 无关、registry 是模块 5 risk 覆盖跟工具名合法性两回事——核心因果独立成立。
+- **Missing（非阻塞）**：可补术语锚点——"不在 5 张配料单的 `Literal` 里"、"discriminator='tool' 找不到匹配分支"、"退单=`ValidationError`"。
+- **Stronger answer**：slack.post 不在 5 个 `Literal["..."]` 里 → discriminator 找不到匹配分支 → Pydantic 抛 `ValidationError`，单子进不了执行层；registry 是模块 5 的 risk 覆盖，根本不参与工具名校验。
+- **状态**：`ANSWERED_PASS`
+
+## 当前 Challenge（白话 Q2，2026-08-11，状态 AWAITING_ANSWER）
+
+**题目**：我们收银台用"每道菜一张专用配料单，按菜名分流"（discriminated union）。另一种做法是"一张通用单子，菜名随便填、配料随便填一坨"（`tool:str + args:dict`）。请用大白话讲：(1) 如果用通用单子，顾客给 mail.send 塞一个 bcc（多余配料），会发生什么？跟现在专用配料单 + extra='forbid' 比有什么不同？(2) 一个真实理由：为什么选专用配料单而不是通用单子？
+
+**目标源码**：`app/domain/actions.py:26`（extra="forbid"）、`:64-73`（discriminated union）；测试 `tests/test_domain_schema.py::test_extra_param_on_tool_rejected`。
+
+**考察点**：通用单子 args:dict 不校验结构→bcc 溜进执行层；专用配料单 extra='forbid' 当场拒。Why: 类型约束前置 vs 收 dict 后判断。
+
 **用户原始回答**：`AWAITING_ANSWER`
-
-下一轮必须先按以下顺序讲解并允许自由提问：
-
-1. 数据结构、schema 和 validation 分别解决什么问题；
-2. Python type hint 与运行时校验的区别；
-3. Pydantic model 如何把外部数据变成可信对象；
-4. `Literal`、`union`、`discriminated union` 的直觉、例子和代码路径；
-5. field constraint、model validator 与它们挡不住的错误；
-6. `model_risk`、`advisory`、tool registry 的角色边界；
-7. 用一个合法 action 和一个非法 action 逐行走完测试。
-
-讲解与 Q&A 完成后，必须得到用户明确的 readiness，才可一次提出 1 道使用白话改写的题目。
 
 ## 讲解记录（大白话 · 餐厅类比，2026-08-11）
 

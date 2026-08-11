@@ -40,7 +40,7 @@
 
 ## 仍需重答的问题
 
-- 模块 1 白话 Q1（slack.post 退单 + 与 registry 关系）等用户作答。
+- 模块 1 白话 Q1：PASS（核心因果独立成立）。Q2（discriminated union vs 通用单子 Why/Why Not）等用户作答。
 
 ## 学习笔记索引
 

@@ -516,6 +516,61 @@ parts = re.split(r"^##\s+", text, flags=re.MULTILINE)
 - ⚠️ evals/ 还没建，Hit@3 只有单条断言，没有批量 ≥90% 监控
 - ⏳ Generation（`build_plan`）模块 4 做
 
+## 多格式文档的 chunk（延伸：生产场景，2026-08-11 用户追问）
+
+> 用户原话："如果需要 chunk 的内容不只是 markdown 呢？比如企业知识库存在各种各样格式的文档 word、pdf、excel、ppt、plain text、markdown，这种情况下怎么做 chunk？"
+
+### 核心区分：多格式有两个挑战
+
+1. **解析（loading）**：不同格式先读成文本/结构。每种格式要不同的库。
+2. **切分（chunking）**：读成文本后，按格式特点切。
+
+ActMail 现在只做 markdown，所以 `ingest_dir` 直接 `glob("*.md")` + `read_text`（`knowledge.py:89-90`）。生产要支持多格式，这两步都要扩展。
+
+### 每种格式的加载 + 切分
+
+| 格式 | 加载库 | 加载后形态 | 切分策略 |
+|---|---|---|---|
+| **Markdown** | 内置 read_text | 结构化（有 `#`/`##` 标记） | 按 `##` 标题切（ActMail 现在做法） |
+| **Plain text** | 内置 | 纯文本无结构 | 按段落（`\n\n`）或固定长度切 |
+| **PDF** | PyMuPDF / pdfplumber | 纯文本（常丢格式） | 按页/按段落；表格要专门处理 |
+| **Word .docx** | python-docx | 带样式（Heading/段落） | 按标题样式（Heading 1/2）切 |
+| **Excel .xlsx** | openpyxl / pandas | 二维表格 | 按 sheet / 按行组切 |
+| **PPT .pptx** | python-pptx | 幻灯片序列 | 每页 slide 一块（自然边界） |
+
+### PDF 是最难的
+
+PDF 解析是 RAG 的"老大难"：
+- **文本 PDF**：PyMuPDF/pdfplumber 能提取，但可能乱序、表格变乱。
+- **扫描 PDF（图片）**：要 OCR（Tesseract / unstructured）。
+- **表格**：要专门工具（camelot / tabula）保留结构。
+- 所以生产 PDF 常用 **Unstructured.io**（专门做难格式解析）。
+
+### 表格/图片的特殊处理
+
+- **表格**：不能简单切行（丢结构）。要么保留 markdown 表格 / JSON，要么用 LLM 把表格转成自然语言描述再切。
+- **图片**：OCR 提文字，或多模态 embedding（图文混合检索）。
+
+### 生产做法：统一中间表示 + 框架
+
+生产 RAG 不为每种格式写一套，而是：
+1. 用 **loader** 把每种格式解析成**统一中间格式**：`Document(text=..., metadata={source, page, section, ...})`
+2. 用 **splitter** 统一切分（或按格式选 splitter）
+
+**框架推荐**：
+- **LangChain**：document_loaders（几十种格式）+ text_splitters。最全。
+- **LlamaIndex**：偏 RAG 优化。
+- **Unstructured.io**：专门做 PDF/邮件/扫描件等"难格式"。
+
+### ActMail 怎么扩展（如果要支持多格式）
+
+扩展点：
+1. `ingest_dir` 的 `glob("*.md")`（`knowledge.py:89`）→ 按扩展名分发给不同 loader
+2. `_split_markdown` → 加 `_split_pdf` / `_split_docx` / `_split_generic`
+3. 或引入 LangChain loaders + splitters 统一处理
+
+但 ActMail 是教学项目，TECH_DESIGN 明确"不追求通用 RAG"，只做 markdown。生产系统才需要多格式。
+
 ### Q2+Q4：Embedding 深入（带具体数字例子）
 
 #### 向量到底是什么

@@ -8,10 +8,16 @@ New module files follow [TEMPLATE.md](TEMPLATE.md). Do not overwrite earlier att
 
 | Module | Note | Challenge status | Mastery | Next review |
 |---|---|---|---|---|
-| 0. Contract & Map | [module-00-contract-map.md](module-00-contract-map.md) | REISSUE_REQUIRED | NOT_ASSESSED | — |
-| 1. Domain & Fixtures | [module-01-domain-fixtures.md](module-01-domain-fixtures.md) | DEFERRED_FOR_EXPLANATION | LEARNING | — |
-| 2–8 | Created when each module starts | NOT_STARTED | NOT_ASSESSED | — |
+| 0. Contract & Map | [module-00-contract-map.md](module-00-contract-map.md) | PASS | STABLE | review carried in progress.md |
+| 1. Domain & Fixtures | [module-01-domain-fixtures.md](module-01-domain-fixtures.md) | PASS | STABLE | 2026-08-12 |
+| 2. Model Boundary | [module-02-model-boundary.md](module-02-model-boundary.md) | PASS | STABLE | 2026-08-12 |
+| 3. Context & RAG | [module-03-context-rag.md](module-03-context-rag.md) | PASS | STABLE | 2026-08-12 |
+| 4. Graph & Planning | [module-04-graph-planning.md](module-04-graph-planning.md) | USER_ASSESSMENT_DEFERRED; reference answers provided | NOT_ASSESSED | — |
+| 5. Permission & Resume | — | NOT_STARTED | NOT_ASSESSED | — |
+| 6. Reliability | — | NOT_STARTED | NOT_ASSESSED | — |
+| 7. API, UI & Trace | — | NOT_STARTED | NOT_ASSESSED | — |
+| 8. Evals & Defense | — | NOT_STARTED | NOT_ASSESSED | — |
 
 ## Review Queue
 
-No review is scheduled until a Challenge is answered and passed. After first passage, use the `+1d / +3d / +7d / +14d` active-recall schedule defined in `LEARNING_PLAYBOOK.md`. Ask due questions before showing prior answers; append every review attempt to its module note.
+Modules 1–3 have passed Challenges and their detailed review queue is tracked in `.learning/progress.md`. Module 4 reference answers do not schedule a review because the user has not independently answered them. Future autonomous-build reference answers follow the same rule: useful for study, never evidence of mastery.

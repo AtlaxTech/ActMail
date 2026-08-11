@@ -8,9 +8,10 @@
 
 ## 当前教学状态
 
-- 状态：`EXPLAINING`（Build 完成，讲解已写入，等待 Learner Q&A → readiness → Challenge）
-- Build 完成：17/17 模块 3 测试绿；回归 34/34 全绿。
-- Challenge 未开始（Playbook §9：模块 3 起至少一题英文）。
+- 状态：`PASS`（2026-08-11，三题全 PASS）
+- Build：17/17 模块 3 测试绿；回归 34/34 全绿。
+- Challenge：Q1（三状态区分，4 轮辨析）PASS；Q2（Hit@3 失败回退 + guard 关系）PASS；Q3（英文，RAG 核心概念）PASS。
+- 核心掌握：三状态区分（run/memory/knowledge，邮件线程=run state 不进 memory）、Hit@3 失败回退（按收益：换 embedding > 改分块 > 调 threshold）、guard vs Hit@3 独立、RAG 核心概念（model 不检索/system 检索、chunk 省成本）、FakeEmbedding 中文分词失效、provider abstraction（EmbeddingProvider）、memory 形成机制（run state 存活期提取）。
 
 ## 前置知识（Foundation）
 
@@ -227,6 +228,45 @@ guard:
 **核心因果**：邮件线程=run state（不进 memory/knowledge）；提取在 run state 存活期发生；跨次重复靠 memory 累积偏好（不是存邮件）。
 
 **Spaced Review**：+1d（08-12）复述"邮件线程 vs 提取偏好"区分；+7d（08-18）复述 memory 形成机制。
+
+### Q2（Hit@3 失败回退 + guard 关系）— PASS（2026-08-11）
+
+**题目**：query `"开会规则"` Hit@3 失败，`"Project Alpha meeting policy"` 命中。为什么？+ 优化方向（按收益）+ guard/Hit@3 关系。
+
+**第一次作答**：
+- Q1 方向对（FakeEmbedding 不语义）但缺 token 层面机制。
+- Q2 列了 4 种方向（threshold/分块/embedding/监控）但按"代价从低到高"排（问的是收益）+ 把监控当优化手段。
+- Q3 完全对（guard 管"引用真不真"、Hit@3 管"检索对不对"，两者独立）。
+
+**反馈**：Q3 PASS。Q1 缺 token 机制。Q2 排序维度错（代价 vs 收益）+ 监控是发现手段不是优化手段。
+
+**Retry（PASS）**：
+- Q1：`"开会规则"` 中文无空格 → `split()` 出一个 token → 和英文文档 token 不重叠 → cosine=0。根因：FakeEmbedding 不懂语义 + 按空格分词对中文失效（中文没空格，整句一个 token）。
+- Q2 按收益：① 换 LiveEmbedding（最大收益，直接解决同义词/跨语言，针对根因治本）；② 改分块（切太碎丢上下文）；③ 调 threshold（治标，噪音多）。监控是发现不是优化。
+
+**Spaced Review**：+1d（08-12）复述 FakeEmbedding 中文分词失效 + Hit@3 优化排序；+7d（08-18）复述 guard vs Hit@3 独立。
+
+### Q3（English, RAG core concept）— PASS（2026-08-11）
+
+**题目**（英文）：(1) why "model does not retrieve, system retrieves" (2) chunk+retrieve 省成本 + 数字 (3) 代码证据 retrieve before model
+
+**第一次作答**：
+- Q1 完全对：model 推理+生成，system 检索，deterministic components（retriever/vector DB/search engine），model 可能参与 query rewrite 但实际检索是系统。
+- Q2 完全对：50000-token doc 整篇 50500 vs chunk 800×3=2400+500=2900，减约 94%/17 倍；trade-off 是检索质量（correct chunk 没召回→模型用不了）。
+- Q3 方向对但缺流向：只引用 retrieve 方法，没点明 ContextHit 流向 build_plan。
+
+**反馈**：Q1/Q2 PASS。Q3 缺"retrieve 产出 ContextHit → build_plan 消费"的流向证据。
+
+**Retry（PASS）**：retrieve 返回 `list[ContextHit]` → `build_plan(context: list[ContextHit])` 消费 → ContextHit 作为 evidence 加进 prompt → 时序 retrieve 先于 build_plan（workflow 模块 4 建，接口契约已存在）。
+
+**Spaced Review**：+1d（08-12）复述 retrieve→build_plan 流向；+7d（08-18）复述"model 不检索/system 检索"英文表达。
+
+### 模块 3 PASS 总结（2026-08-11）
+
+- 三题全 PASS（Q1 4 轮辨析、Q2 一次 retry、Q3 一次 retry）。
+- 核心掌握：三状态区分（邮件线程=run state，不进 memory/knowledge）、Hit@3 失败回退（按收益排序）、guard vs Hit@3 独立、RAG 核心概念（model 不检索/system 检索、chunk 省成本 94%）、FakeEmbedding 中文分词失效、memory 形成机制（run state 存活期提取）、provider abstraction（EmbeddingProvider）。
+- evidence: 17/17 模块 3 测试绿；回归 34/34 全绿。
+- remaining: workflow 编排（retrieve→build_plan 串联）模块 4 建。
 
 ## RAG 深度讲解（从大到小，2026-08-11 用户要求详细讲解后增量记录）
 

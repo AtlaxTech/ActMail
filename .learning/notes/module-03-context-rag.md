@@ -283,6 +283,46 @@ RAG 分三个阶段（**前两个是模块 3 的重点，第三个是模块 4**�
 
 **成本与准确性**：embedding 检索便宜+快+语义召回好，但可能召回"语义相关但答案不对"的；关键词精确但漏语义；**hybrid 准确性最高、成本中等**，是生产主流。RAG 的成本主要是：ingestion 一次性 embedding（每块一次）+ 检索时 query embedding（每次一次）+ 生成时 LLM 调用。**embedding 成本远低于 LLM 生成**。
 
+#### 辨析补充（2026-08-11 用户追问：chunk 是否强制 embedding）
+
+> 用户原话："既然 RAG 的作用是检索+生成但是目前大多数 RAG 的相关技术都是进行 chunk 然后做向量数据库，那么在我的理解中 RAG 就是和 embedding 绑定的，为什么还说 embedding 可有可无呢？既然说了 LLM 成本高幻觉高那么必然要使用 chunk 技术，一旦 chunking 那么不是就必须要用 embedding 模型了么？"
+
+**核心区分：概念上可选 vs 实践上主流**
+
+- **概念层面**：RAG 的定义是"检索+生成"。检索这一步可以用关键词（BM25，不用 embedding）、向量（embedding）、或混合。所以**从 RAG 的定义看，embedding 不是必要条件**。BM25 + LLM 生成，也是 RAG（关键词版 RAG）。
+- **实践层面**：为什么大多数 RAG 项目用 embedding？因为自然语言场景下，用户问题和文档**用词不同但语义相同**太常见（"开会规则" vs "meeting policy"），关键词检索召回差。embedding 解决了语义匹配。所以**主流 RAG = 向量 RAG**，embedding 几乎总会用。
+- **准确说法**：**embedding 在概念上可选，在实践中是主流选择**。原 Q1 说"可有可无"是指概念上，但没说清实践上几乎总会用——这是表述问题。
+
+**用户的逻辑链断点：chunk ≠ 必须 embedding**
+
+用户推理："LLM 成本高幻觉高 → 必须 chunk → chunk 了就必须 embedding"。**断在第三步**。chunk 和 embedding 是两个**独立**步骤：
+- **chunk** = 把文档切块（解决"文档太长"）
+- **embedding** = 把块变向量（解决"语义匹配"）
+
+chunk 之后，检索方式可选：
+- 在块上建**倒排索引**做 BM25 关键词检索（不用 embedding）
+- 在块上算 **embedding** 做向量检索
+- 两者混合
+
+**chunk 不强制 embedding**。chunk 是"把大变小"，embedding 是"把文字变向量"，两件事。
+
+**餐厅类比**：
+- chunk = 把菜谱手册撕成卡片（不管后面怎么查）
+- embedding = 给卡片编"语义索引号"
+- 关键词检索 = 按卡片上的字查目录
+- 向量检索 = 按语义索引号查
+
+撕了卡片（chunk）后，可以按字查（关键词），也可以按语义查（embedding）。**撕卡片不强制编语义号**。
+
+**ActMail 代码里 chunk 和 embedding 是分开的**（`knowledge.py`）：
+- `_split_markdown` = chunk（按 `##` 切块）——这一步**没有** embedding
+- `ingest_dir` 里 `self._embedder.embed(chunk_text)` = embedding——**另一步**
+- `retrieve` 里 `cosine` 搜索 = 向量检索
+
+如果 ActMail 改成关键词 RAG：保留 `_split_markdown`（chunk），去掉 embedding，改用 BM25 在块上搜索——**还是 RAG**，只是检索方式不同。
+
+**总结**：RAG 定义上不强制 embedding，但实践主流用 embedding。chunk 和 embedding 是独立步骤，chunk 不 imply embedding。
+
 ### Q2+Q4：Embedding 深入（带具体数字例子）
 
 #### 向量到底是什么

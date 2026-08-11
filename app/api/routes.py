@@ -26,6 +26,18 @@ def get_email(email_id: str, request: Request) -> dict:
     return {"email": _service(request).get_email(email_id)}
 
 
+@router.get("/work-brief")
+def get_work_brief(request: Request) -> dict:
+    return {"brief": _service(request).get_work_brief()}
+
+
+@router.post("/work-brief/prepare")
+def prepare_work_brief(request: Request) -> dict:
+    return {
+        "brief": _service(request).prepare_work_brief(user_id=DEFAULT_USER_ID)
+    }
+
+
 @router.post("/runs", status_code=201)
 def create_run(payload: CreateRunRequest, request: Request) -> dict:
     return {"run": _service(request).create_run(**payload.model_dump())}

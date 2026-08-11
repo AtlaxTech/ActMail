@@ -31,12 +31,15 @@
 | Final Defense & Delivery | COMPLETE | EXPLAINING / NOT_ASSESSED | 15 个 adversarial tests；全量 82 passed；正常/失败/恢复/记忆/reset/窄屏浏览器复核通过 |
 | 9. Dimension Design System | COMPLETE | EXPLAINING / NOT_ASSESSED | Refero Extended DESIGN.md、Tokens、CSS Variables、Tailwind Theme 已统一；用户未独立作答 |
 | 10. AI-native Product Contract | COMPLETE | EXPLAINING / NOT_ASSESSED | PRD/TECH_DESIGN 已定义 Work Brief、Action Packet、Evidence Lens、Run Map 和可复算效率指标 |
+| 11. Work Brief Projection | COMPLETE | EXPLAINING / NOT_ASSESSED | 7 个新投影测试；API/Work Brief/adversarial 合计 36 passed；用户未独立作答 |
 
 ## 本次实际验证
 
 - 2026-08-11：锁定 Refero Dimension style `fbcf9cbb-7c6b-449d-862a-bce521a8ab1d` 和 1440×1024 官方参考图。
 - 2026-08-11：旧 ChatGPT `DESIGN.md`、`tokens.json`、`variables.css`、`theme.css` 已替换为 Dimension 设计源；本轮功能与视觉实现仍为 IN_PROGRESS。
 - 2026-08-11：PRD/TECH_DESIGN 已将逐封 Analyze 流程替换为整批 Work Brief，并明确每封邮件仍保持独立 LangGraph run 与 exact approval 边界。
+- 2026-08-11：`tests/test_work_brief.py` → `7 passed`；API + Work Brief + adversarial → `36 passed`。Repeated prepare 复用同一组 run_id，Project Alpha/Contract/HR/Newsletter 分类符合真实 state。
+- 2026-08-11：Work Brief 后端检查点全量 `.venv/bin/pytest -q` → `90 passed`；eval → `10/10 cases, 13/13 hard gates, Overall PASS`。
 
 - 2026-08-11：`.venv/bin/pytest -q` → `61 passed, 1 third-party deprecation warning`。
 - 2026-08-11：模块 7 改动后原有 `.venv/bin/pytest -q` 检查仍为 `50 passed`（该次运行发生在新增 API tests 之前）。

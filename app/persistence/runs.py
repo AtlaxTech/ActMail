@@ -143,6 +143,23 @@ class RunRepository:
         ).fetchone()
         return self.get(row["run_id"]) if row else None
 
+    def latest_for_email(self, email_id: str) -> RunProjection | None:
+        """Return the newest run regardless of terminal status.
+
+        Work Brief preparation uses this broader lookup to stay idempotent:
+        a browser refresh must reuse a completed or paused run rather than
+        starting the same email again and repeating safe side effects.
+        """
+        row = self._conn.execute(
+            """
+            SELECT run_id FROM runs
+            WHERE email_id = ?
+            ORDER BY created_at DESC LIMIT 1
+            """,
+            (email_id,),
+        ).fetchone()
+        return self.get(row["run_id"]) if row else None
+
     def append_event(self, event: TraceEvent) -> None:
         with self._conn:
             self._conn.execute(

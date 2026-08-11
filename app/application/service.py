@@ -17,6 +17,7 @@ from pydantic import BaseModel
 from app.domain.approval import ApprovalDecision, ApprovalRequest
 from app.domain.enums import ApprovalDecisionValue, RunStatus
 from app.domain.run import RunError, UsageSummary
+from app.application.work_brief import build_work_brief
 from app.observability.tracing import TraceRecorder
 from app.workflow.permission import InvalidApprovalDecision
 from app.workflow.retry import retry_failed_actions
@@ -89,6 +90,27 @@ class ActMailService:
 
     def get_email(self, email_id: str) -> dict:
         return self._emails.get(email_id).model_dump(mode="json")
+
+    def get_work_brief(self) -> dict:
+        emails = self.list_emails()
+        runs_by_email: dict[str, dict | None] = {}
+        for email in emails:
+            projection = self._runs.latest_for_email(email["id"])
+            runs_by_email[email["id"]] = (
+                self.get_run(projection.run_id) if projection is not None else None
+            )
+        detailed_emails = [self.get_email(email["id"]) for email in emails]
+        return build_work_brief(
+            emails=detailed_emails,
+            runs_by_email=runs_by_email,
+        )
+
+    def prepare_work_brief(self, *, user_id: str) -> dict:
+        """Prepare each never-seen email exactly once, then project the batch."""
+        for email in self.list_emails():
+            if self._runs.latest_for_email(email["id"]) is None:
+                self.create_run(email_id=email["id"], user_id=user_id)
+        return self.get_work_brief()
 
     def create_run(self, *, email_id: str, user_id: str) -> dict:
         self._emails.get(email_id)  # fail before creating an orphan run

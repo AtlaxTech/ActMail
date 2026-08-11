@@ -38,6 +38,7 @@ from app.workflow.nodes import (
     verify_node,
 )
 from app.workflow.state import RunState
+from app.workflow.serialization import checkpoint_serializer
 
 
 def _route_after_guard(state) -> str:
@@ -90,7 +91,7 @@ def build_graph(
         from app.persistence.approval import ApprovalRepository
         approval_repository = ApprovalRepository(":memory:")
     if checkpointer is None:
-        checkpointer = MemorySaver()
+        checkpointer = MemorySaver(serde=checkpoint_serializer())
 
     g = StateGraph(RunState)
     g.add_node("load_email", load_email_node(email_loader))

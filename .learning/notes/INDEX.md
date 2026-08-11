@@ -16,8 +16,8 @@ New module files follow [TEMPLATE.md](TEMPLATE.md). Do not overwrite earlier att
 | 5. Permission & Resume | [module-05-permission-resume.md](module-05-permission-resume.md) | USER_ASSESSMENT_DEFERRED; reference answers provided | NOT_ASSESSED | — |
 | 6. Reliability | [module-06-reliability.md](module-06-reliability.md) | USER_ASSESSMENT_DEFERRED; reference answers provided | NOT_ASSESSED | — |
 | 7. API, UI & Trace | [module-07-api-ui-trace.md](module-07-api-ui-trace.md) | USER_ASSESSMENT_DEFERRED; reference answers provided | NOT_ASSESSED | — |
-| 8. Evals & Defense | — | NOT_STARTED | NOT_ASSESSED | — |
+| 8. Evals & Defense | [module-08-evals-defense.md](module-08-evals-defense.md) | USER_ASSESSMENT_DEFERRED; reference answers provided | NOT_ASSESSED | — |
 
 ## Review Queue
 
-Modules 1–3 have passed Challenges and their detailed review queue is tracked in `.learning/progress.md`. Modules 4–7 reference answers do not schedule a review because the user has not independently answered them. These answers are useful for study, never evidence of mastery.
+Modules 1–3 have passed Challenges and their detailed review queue is tracked in `.learning/progress.md`. Modules 4–8 reference answers do not schedule a review because the user has not independently answered them. These answers are useful for study, never evidence of mastery.

@@ -21,6 +21,7 @@ from app.tools.registry import ToolRegistry
 from app.tools.reliability import FailureInjector
 from app.workflow.graph import build_graph
 from app.workflow.permission import PermissionPolicy
+from app.workflow.serialization import checkpoint_serializer
 
 
 DEFAULT_USER_ID = "demo-user"
@@ -81,7 +82,10 @@ class AppContainer:
             registry=self.registry,
             permission_policy=PermissionPolicy(self.registry),
             approval_repository=self.approvals,
-            checkpointer=SqliteSaver(self._checkpoint_conn),
+            checkpointer=SqliteSaver(
+                self._checkpoint_conn,
+                serde=checkpoint_serializer(),
+            ),
         )
         self._seed_demo_memories()
         self.service = ActMailService(

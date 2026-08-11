@@ -1,0 +1,269 @@
+# Module 3 — Context & RAG · Notes
+
+## 模块目标
+
+建立检索与上下文边界：把项目文档（knowledge）和用户偏好（memory）分开存储，检索时返回带来源的 ContextHit，计划只能引用实际检索到的来源（evidence allowlist）。交付 KnowledgeStore（LanceDB ingestion + retrieval）、MemoryStore（幂等）、EvidenceGuard、FakeEmbedding。
+
+停顿证据：正确资料进入 top 3（Hit@3）；伪造 ref 被 guard。
+
+## 当前教学状态
+
+- 状态：`EXPLAINING`（Build 完成，讲解已写入，等待 Learner Q&A → readiness → Challenge）
+- Build 完成：17/17 模块 3 测试绿；回归 34/34 全绿。
+- Challenge 未开始（Playbook §9：模块 3 起至少一题英文）。
+
+## 前置知识（Foundation）
+
+- 模块 2 的 provider abstraction：Protocol 抽象 vs 具体实现。模块 3 的 `EmbeddingProvider` 同模式（说明书≠人）。
+- 模块 1 的 discriminated union + `extra='forbid'`：schema 边界挡非法形状。模块 3 的 evidence guard 是另一道边界——引用边界。
+- TECH_DESIGN §9.2 三类状态、§10 RAG 组装。
+
+## Vocabulary（术语表，中英对照）
+
+- **RAG / 检索增强生成**：Retrieval-Augmented Generation。模型回答前先检索知识库，把资料塞给模型，让它"照资料回答"而非纯靠记忆。解决模型知识过时、不知私有数据、爱幻觉。模块 3 = RAG 的检索部分（ingest/retrieve/embed）+ ActMail 特有的 evidence guard（引用边界）。
+- **run state / 运行状态**：一次邮件处理过程的临时状态（存 LangGraph checkpoint）。用完归档，不跨次累积。
+- **long-term memory / 长期记忆**：跨 run 的用户确认偏好（存 `user_memories`）。只有用户明确确认才存。
+- **knowledge / 知识库**：项目/政策文档及 embedding（存 LanceDB）。引用不可当用户偏好写回。
+- **ContextHit / 上下文命中**：检索返回的一个资料块。带 `source_id`、`source_type`、`snippet`、`score`。
+- **embedding / 嵌入**：把文本变成固定维度向量，让相似文本向量也相似。可比较、可检索。
+- **FakeEmbedding / 假嵌入**：确定性 hash 嵌入，离线可重复。不语义，但测试稳定。
+- **cosine similarity / 余弦相似度**：两个向量方向的一致程度。0=正交（无关），1=同向（最相似）。
+- **ingestion / 摄取**：把文档切块、embedding、存入向量库。`content_hash` 去重。
+- **content_hash / 内容哈希**：文本内容的 SHA256 指纹。未变则跳过重算（ingestion）/ 不重复存（memory）。
+- **evidence_refs / 证据引用**：计划里引用的资料来源 ID。只能引用检索到的 ID。
+- **evidence allowlist / 证据白名单**：检索返回的 `source_id` 集合。guard 检查 `evidence_refs` 是否都在里面。
+- **Hit@3**：信息检索（IR）标准评估指标，RAG 沿用。检索返回的前 3 个结果里是否含正确答案：命中=1，没命中=0；一批 query 的命中率即 Hit@3 分数。来源：TECH_DESIGN §13 规定 Retrieval Hit@3 >= 90%；Playbook 模块 3 列为必考。为什么是 3：retrieve `max_hits=3`，评估"正确资料进 top 3"，3 是为控 prompt 长度。
+- **idempotent / 幂等**：重复操作结果不变。memory persist 同一偏好两次只存一张。
+
+## Analogy & Example（类比与例子）
+
+**类比（接着餐厅）**：
+
+| 代码 | 餐厅 | 作用 |
+|---|---|---|
+| LanceDB（knowledge） | 菜谱手册（政策、规则参考卡） | 查资料 |
+| ingestion | 把手册按章节撕成卡片，每张编目 | 建库 |
+| embedding | 卡片的索引号（文字→可比较的数字） | 检索依据 |
+| FakeEmbedding | 固定规则编索引号 | 确定性测试 |
+| retrieve | 顾客点单时按关键词翻卡片，取最相关 3 张 | 检索 |
+| ContextHit | 翻到的那张卡片 | 检索结果 |
+| evidence_refs | 后厨引用的卡号 | 计划证据 |
+| evidence guard | 收银台检查后厨引用的卡号是否在给的 3 张里 | 防幻觉 |
+| MemoryStore | 顾客个人偏好卡（"不吃辣"），跨次记住 | 长期记忆 |
+| run state | 这次点单的临时单子 | 一次处理 |
+
+**三类状态的关键区分**（本模块核心考点）：
+- **菜谱手册（knowledge）** = 餐厅的参考资料，所有人共享，不能改成顾客偏好。
+- **顾客偏好卡（memory）** = 某位顾客的个人记录，跨次记住，顾客确认才写。
+- **临时单子（run state）** = 这次点单的状态，用完归档，不累积。
+
+**禁止**：把整桌点单记录无限累积当"记忆"——那是 run state，不是 memory（TECH_DESIGN §9.2）。
+
+**具体例子（输入/输出）**：
+- 输入 query: `"Project Alpha meeting policy"`
+- retrieve 返回: `[ContextHit(source_id="project_alpha::Meeting policy", score=0.22, snippet="Project Alpha requires a weekly sync...")]`
+- 模型计划里 evidence_refs: `[EvidenceRef(source_id="project_alpha::Meeting policy")]` → guard 通过
+- 模型若编造: `EvidenceRef(source_id="fabricated::x")` → guard 拒绝（不在 allowlist）
+
+## Behavior（新增可观察行为）
+
+1. `KnowledgeStore.ingest_dir()` → `(new_count, skipped_count)`；第二次调用 `new=0, skipped=all`（content_hash 去重）。
+2. `KnowledgeStore.retrieve(query)` → 最多 3 个 ContextHit，`score ∈ [0,1]`，`source_type=KNOWLEDGE`。
+3. `FakeEmbedding.embed(t)` 同 t 同向量，L2 归一化。
+4. `check_evidence_refs(refs, hits)` → `GuardResult(ok, violated_refs)`；伪造 `source_id` → `ok=False`。
+5. `MemoryStore.persist(user, content)` 幂等；同内容同 `memory_id`。
+
+## Flow（数据流）
+
+```
+ingestion:
+  data/knowledge/*.md
+    → _split_markdown (按 ## 切块)
+    → content_hash 去重 (跳过已存在)
+    → FakeEmbedding.embed(chunk) → vector
+    → LanceDB table (chunk_id, text, content_hash, vector)
+
+retrieval:
+  EmailAnalysis.retrieval_query
+    → FakeEmbedding.embed(query) → qvec
+    → LanceDB cosine top-5
+    → 过滤 sim < threshold
+    → cap at 3
+    → list[ContextHit]
+
+guard:
+  AgentPlan.evidence_refs + retrieved ContextHit[]
+    → allowed = {hit.source_id}
+    → 每个 ref.source_id 必须 in allowed
+    → 否则 violated → ok=False
+```
+
+## Source Walkthrough（带读）
+
+### [context.py](file:///Users/qilong.lu/WorkDir/atlax-tech/ActMail/app/domain/context.py)
+- `ContextHit`：检索返回的资料块。`source_id` 是 evidence_refs 可引用的 ID。`score ∈ [0,1]`。`metadata` 存 doc_id/section/source_path。纯 domain，不导入 LanceDB。
+- `MemoryCandidate`：用户确认的偏好。`content_hash` 是幂等 key。
+
+### [embeddings.py](file:///Users/qilong.lu/WorkDir/atlax-tech/ActMail/app/retrieval/embeddings.py)
+- `EmbeddingProvider` Protocol：`name` + `dim` + `embed`。说明书，不是实现（同模块 2 ModelProvider）。
+- `FakeEmbedding`：md5 hash token → 64 维，L2 归一化。重叠词重叠维度，所以 Hit@3 有信号。
+
+### [knowledge.py](file:///Users/qilong.lu/WorkDir/atlax-tech/ActMail/app/retrieval/knowledge.py)
+- `_split_markdown`：按 `## ` 切块，intro 单独一块。
+- `KnowledgeStore.ingest_dir`：读已有 content_hash set，跳过未变 chunk，只 embed 新 chunk。返回 `(new, skipped)`。
+- `KnowledgeStore.retrieve`：cosine top-5 → `sim = 1 - distance` → 过滤 threshold → cap 3。返回 ContextHit。
+- 只在 adapter 层碰 LanceDB；返回 domain ContextHit（调用方不碰 LanceDB）。
+
+### [guard.py](file:///Users/qilong.lu/WorkDir/atlax-tech/ActMail/app/retrieval/guard.py)
+- `check_evidence_refs`：`allowed = {hit.source_id}`；`violated = [ref.source_id for ref not in allowed]`。集合差。
+
+### [memory.py](file:///Users/qilong.lu/WorkDir/atlax-tech/ActMail/app/retrieval/memory.py)
+- `MemoryStore.persist`：`content_hash(user_id + content)`；已存在则返回旧的；否则新建。幂等。
+
+## Why / Why Not
+
+1. **Why 三类状态分开**（run/memory/knowledge）：
+   - 防止把邮件线程当 memory（TECH_DESIGN §9.2 禁止"完整邮件线程无限累积当 memory"）。
+   - memory 是用户确认偏好（跨次、个人）；knowledge 是文档（共享、不可改偏好）；run state 是临时（用完归档）。
+   - **Why Not 混在一起**：混了会泄漏（把文档当用户偏好写回）、膨胀（邮件线程无限累积）、不可追溯（来源不明）。
+2. **Why evidence allowlist**：模型会幻觉引用不存在的文档。guard 用检索到的 `source_id` 集合兜底，伪造 ref 进不了执行。
+   - **Why Not 信任模型引用**：模型可能编"看起来合理"的 source_id；没有 allowlist 就无法挡。
+3. **Why FakeEmbedding**：确定性 + 离线，测试可重复。live embedding 联网+花钱+不稳定。
+   - **Why Not 直接用 live**：测试脆（embedding 模型更新会变）、要密钥、慢。同模块 2 FakeModel 理由。
+4. **Why content_hash dedup**：live embedding 贵，未变不重算；memory 同内容确认两次只存一张。
+   - **Why Not 每次全量重算**：浪费钱（live）、重复 memory。
+5. **Why cosine top-5 → threshold → max 3**：top-5 召回，threshold 过滤低质，max 3 控 prompt 长度。
+   - **Why Not 直接 top-3**：可能混入低质；threshold 兜底。
+
+## Failure（失败模式）
+
+1. **模型伪造 evidence_ref**：`source_id` 不在 allowlist → guard `ok=False` → plan 被拒（模块 4 guard_plan 处理）。
+2. **Hit@3 失败**：正确资料没进 top 3 → 模型缺证据 → 调 threshold/embedding/分块策略。Eval 监控（TECH_DESIGN §13 Hit@3 >= 90%）。
+3. **FakeEmbedding 语义弱**：token hash 不懂同义词/语义。生产换 LiveEmbedding。模块 3 只验证流程，不验证语义质量。
+4. **memory 重复确认**：content_hash 幂等，只存一张。不幂等则会累积重复偏好。
+5. **ingestion 重复**：content_hash 去重，跳过未变 chunk。不去重则重复存储+浪费 embedding。
+
+## Recap
+
+**因果链**：文档切块 → embedding → LanceDB（ingestion，content_hash 去重）；query → embedding → cosine top-5 → threshold → max 3 → ContextHit[]（retrieval）；plan.evidence_refs 必须 ⊆ retrieved source_ids（guard 挡伪造）；用户确认偏好 → content_hash 幂等存 memory（跨次）。
+
+**三状态速记**：run state=临时单子 / memory=顾客偏好卡（跨次、确认才存）/ knowledge=菜谱手册（共享、不改偏好）。
+
+**两道边界**：schema 边界（模块1，挡非法形状）+ evidence 边界（模块3，挡伪造引用）。
+
+## Build 证据（2026-08-11）
+
+- 命令：`.venv/bin/python -m pytest -q` → **34 passed in 1.09s**（m1: 9 + m2: 8 + m3: 17）。
+- 交付：`app/domain/context.py`、`app/retrieval/{embeddings,knowledge,memory,guard}.py`、`data/knowledge/*.md`（4 份）、`tests/test_context_rag.py`（17 tests）。
+- commit: `0eb1610 feat(retrieval): add context & RAG with LanceDB and evidence guard`。
+- 停顿证据：Hit@3 测试绿（project_alpha 进 top 3）；伪造 ref 测试绿（guard 拒绝）。
+
+## Learner Q&A 记录
+
+- 2026-08-11：Build 完成，讲解已写入。待用户提问。
+- 2026-08-11（Q1）：用户问"模块三是和 RAG 相关的知识么？"。答：是。RAG = Retrieval-Augmented Generation（检索增强生成），模型回答前先检索知识库再生成。模块 3 = RAG 检索部分（ingest/retrieve/embed）+ ActMail 特有的 evidence guard（引用边界）。已在 Vocabulary 补 RAG 词条。
+- 2026-08-11（Q2）：用户反馈"Hit@3 突然冒出来，不知道从哪来"。根因：讲解直接用 Hit@3 没先定义。补：Hit@3 是 IR 标准指标（前 3 含正确答案则命中），来源 TECH_DESIGN §13（>= 90%）+ Playbook 模块 3 必考。已强化 Vocabulary 的 Hit@3 词条。
+- 2026-08-11（Q3）：用户要求"从大到小详细讲解 RAG"，背景是对 RAG 只停留在概念层、模糊感觉和 embedding model 相关。完整讲解记入下方"RAG 深度讲解"大节。用户要求：note 事无巨细增量记录，包括辨析和答错，修改原文用 ~~strikethrough~~ + 注释。
+
+## RAG 深度讲解（从大到小，2026-08-11 用户要求详细讲解后增量记录）
+
+> 用户背景：对 RAG 只停留在概念层，模糊感觉与 embedding model 相关。以下从"为什么存在"到"ActMail 落实"逐层拆解。
+
+### 第一层：RAG 为什么存在
+
+纯 LLM（大语言模型）本质是"读大量文本后学会预测下一个词"。它有三个固有限制：
+
+1. **知识截止**（knowledge cutoff）：模型训练到某个日期就不更新了。问"今天的新闻"，它不知道。
+2. **不知私有数据**：企业内部文档、个人笔记、ActMail 的项目政策——模型训练时没见过，脑子里没有。
+3. **幻觉**（hallucination）：遇到不知道的，模型不承认"不知道"，而是编一个看起来合理的答案。
+
+**餐厅类比**：
+- 纯 LLM = 后厨**闭卷考试**：只能凭脑袋记的做菜。新菜谱没学过就做不出，或瞎编一道。
+- RAG = 后厨**开卷考试**：做菜前先翻菜谱手册（检索），照手册做。
+
+**RAG 核心思想一句话**：与其让模型记住所有知识（不可能），不如回答前先查资料，把资料塞给模型，让它照资料回答。
+
+**辨析：RAG ≠ embedding**。用户初始理解"模糊感觉和 embedding model 相关"——对，embedding 是 RAG 的核心技术之一（第三层讲），但 RAG 不等于 embedding。embedding 是"把文字变向量"的工具；RAG 是"检索+生成"的完整流程，embedding 只是其中一环。
+
+### 第二层：RAG 标准三阶段
+
+RAG 分三个阶段（**前两个是模块 3 的重点，第三个是模块 4**）：
+
+#### 1. Indexing / 索引阶段（离线，建库，一次性或定期）
+- **Load**：加载文档
+- **Split / Chunk**（切块）：文档太长，切成小块
+- **Embed**：每块用 embedding model 转成向量
+- **Store**：向量 + 原文 + 元数据存入向量库
+
+#### 2. Retrieval / 检索阶段（在线，每次查询）
+- **Embed query**：用户问题转成向量
+- **Search**：向量库里找最相似的 top-k 块
+- **Filter**：过滤低分
+
+#### 3. Generation / 生成阶段（在线）
+- **Augment**（增强）：把检索到的块拼进 prompt（"根据以下资料回答：..."）
+- **Generate**：模型基于资料生成答案
+
+### 第三层：每阶段的关键技术
+
+#### Embedding（嵌入）—— RAG 的基础
+- **是什么**：把文本变成固定长度的数字向量（如 64 维、1536 维）。
+- **为什么需要**：让"语义相似"**可计算**。两段文本语义相近 → 向量相近 → 余弦相似度高。文字本身没法直接比"相似度"，转向量后才能算。
+- **怎么做**：embedding model 把语义编码进向量空间。训练好的 embedding model 让"猫"和"小猫"的向量近，"猫"和"汽车"的向量远。
+- **ActMail**：FakeEmbedding 用 token hash（不语义，但确定性，测试稳定）；生产换 LiveEmbedding（真实语义模型）。
+
+#### Chunking（分块）
+- **为什么**：文档太长放不进 prompt；检索要精确到段落而非整篇（整篇返回=没检索）。
+- **怎么切**：按字符数 / 按标题 / 按语义。ActMail 按 `##` 标题切（`_split_markdown`）。
+- **取舍**：太大→一个块混多主题（召回粗）；太小→丢上下文。
+
+#### Vector store（向量库）
+- 存向量 + 原文 + 元数据，支持相似度搜索。
+- ActMail 用 LanceDB（本地嵌入式，无独立服务；对比 Pinecone/Qdrant 要起服务）。
+
+#### Similarity search（相似度搜索）
+- **怎么比**：cosine similarity（余弦，看方向）、L2（欧氏距离，看绝对距离）。
+- ActMail 用 cosine：0=正交（无关），1=同向（最相似）。
+- **top-k + threshold**：召回 top-k 个最相似的，过滤低于阈值（threshold）的。
+
+### 第四层：ActMail 模块 3 落实
+
+| RAG 阶段 | ActMail 代码 | 餐厅类比 | 做完了没 |
+|---|---|---|---|
+| Indexing | `knowledge.py` `ingest_dir` + `embeddings.py` `FakeEmbedding` | 把菜谱手册撕成卡片编目 | ✅ 模块3 |
+| Retrieval | `retrieve`（cosine top-5 → threshold → max 3） | 翻卡片找最相关 3 张 | ✅ 模块3 |
+| Generation | 模块 4 `build_plan`（把 ContextHit 塞 prompt） | 后厨照卡片做菜 | ⏳ 模块4 |
+
+**模块 3 只做了 Indexing + Retrieval，Generation 留给模块 4。** 所以模块 3 的代码是"建库 + 检索"，还没到"把检索结果喂给模型生成"。
+
+### 第五层：ActMail 的取舍 + 比标准 RAG 多的两点
+
+#### ActMail 的 RAG 是轻量演示版（TECH_DESIGN：不追求通用 RAG）
+- 只 4 份文档，不做 hybrid rerank（混合检索重排）
+- FakeEmbedding 不语义，只验证**流程能跑通**
+- 生产换 LiveEmbedding 才有真实语义质量
+- Hit@3 监控检索质量（≥90%）
+
+#### ActMail 比标准 RAG 多的两点（ActMail 的"边界"风格）
+1. **evidence guard**（`guard.py`）：标准 RAG 检索完就完了，模型用不用、怎么用不管。ActMail **强制** `evidence_refs` 只能引用检索到的 `source_id`——编造引用被挡。这是把模块 1/2 的"边界"思路用到引用上。
+2. **三类状态分开**（run/memory/knowledge）：标准 RAG 不强调这个。ActMail 明确禁止把邮件线程当 memory、禁止把 knowledge 当偏好写回。
+
+### 面试视角（用户提到 RAG 是面试高频点）
+
+- **"什么是 RAG"** → 第一层（闭卷 vs 开卷，解决知识截止/私有数据/幻觉）。
+- **"RAG 流程"** → 第二层（Indexing → Retrieval → Generation）。
+- **"embedding 是什么/为什么"** → 第三层（文字→向量，让相似可计算）。
+- **"怎么切块/为什么"** → 第三层 Chunking（太大粗、太小丢上下文）。
+- **"cosine vs L2"** → 第三层（方向 vs 绝对距离）。
+- **"RAG 怎么评估"** → Hit@3 / Hit@k（检索质量）+ 答案准确性（生成质量）。
+- **"你的项目 RAG 有什么特点"** → 第五层（evidence guard 强制引用、三状态分开、FakeEmbedding 确定性测试）。
+
+### 教学 lesson（2026-08-11，用户反馈）
+
+1. **术语第一次出现必须先定义**：Hit@3、RAG 在讲解里直接使用，用户不知道从哪来。术语表里有但对话讲解没先讲——用户看对话时不会先翻 note。规则：对话里任何新术语第一次出现，先用一句话定义 + 类比，再用。
+2. **接模块 2 的 lesson**：大白话要更白、类比要先给对应表。模块 3 术语密度更高（RAG/Hit@3/embedding/cosine/ingestion...），更要严格控制"先定义后使用"。
+
+## Challenge（待 readiness）
+
+- 用户须解释：run state vs memory vs knowledge；Hit@3 与失败回退。
+- 至少一题英文（Playbook §9）。

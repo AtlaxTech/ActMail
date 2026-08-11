@@ -192,6 +192,42 @@ guard:
 - 2026-08-11（Q2）：用户反馈"Hit@3 突然冒出来，不知道从哪来"。根因：讲解直接用 Hit@3 没先定义。补：Hit@3 是 IR 标准指标（前 3 含正确答案则命中），来源 TECH_DESIGN §13（>= 90%）+ Playbook 模块 3 必考。已强化 Vocabulary 的 Hit@3 词条。
 - 2026-08-11（Q3）：用户要求"从大到小详细讲解 RAG"，背景是对 RAG 只停留在概念层、模糊感觉和 embedding model 相关。完整讲解记入下方"RAG 深度讲解"大节。用户要求：note 事无巨细增量记录，包括辨析和答错，修改原文用 ~~strikethrough~~ + 注释。
 
+## Challenge 记录
+
+### Q1（三状态区分）— PASS（经过 4 轮辨析，2026-08-11）
+
+**题目**：ActMail 处理一封邮件时，四样东西分属 run state / memory / knowledge 哪类？+ 邮件线程存哪？
+
+1. 这封邮件的 `EmailAnalysis`
+2. 用户上周确认的"我喜欢早上开会"偏好
+3. `project_alpha.md` 的 "Meeting policy" section
+4. 检索返回的 `ContextHit` 列表
+
+**第一次作答**：
+- 四分类全对（EmailAnalysis=run state、偏好=memory、Meeting policy=knowledge、ContextHit=run state）。
+- 第二问"邮件线程存哪"答错：说"应该存 knowledge，因为是长期策略"。
+
+**反馈**：分类 PASS。第二问错——邮件线程是某次具体沟通，不是共享政策。knowledge 是管理员维护的共享政策（`project_alpha.md`），运行时只读，塞邮件会污染 + 语义不对。正确：邮件线程=run state。
+
+**Retry 1**：用户辩"参考动作有价值 → 至少属于用户偏好 → memory"。
+
+**反馈**：参考价值 ≠ 偏好。memory 存抽象稳定的个人习惯（"我喜欢早上开会"），不存原始具体事件（邮件内容）。把邮件线程塞 memory：① 不是偏好；② 无限累积膨胀（TECH_DESIGN §9.2 明禁）。
+
+**Retry 2（用户深问）**："如果不先存怎么提取？run state 释放旧操作 → LLM 永远记不住重复。"
+
+**辨析（关键教学点）**：
+1. run state "归档" ≠ "销毁"——处理完冻结，可审计可恢复。
+2. 提取发生在 **run state 存活期间**（这次处理中），不是"先存再提取"。流程：邮件进来→分析→识别候选偏好→用户确认→persist→run state 归档。
+3. 跨次重复靠 **memory 累积提取的偏好**（每次提取一点），不是存所有邮件。
+4. 餐厅类比：服务员从每次点单提炼偏好记到偏好卡，不是存所有点单单子。偏好卡累积→越来越懂顾客。
+5. ActMail 状态：`MemoryStore.persist` 机制已建；"从邮件自动提取 MemoryCandidate"的节点模块 4/5 建。
+
+**最终复述（PASS）**："邮件线程属于 run state，重复模式会从 run state 的生命周期中提取，run state 不是用完就销毁。"
+
+**核心因果**：邮件线程=run state（不进 memory/knowledge）；提取在 run state 存活期发生；跨次重复靠 memory 累积偏好（不是存邮件）。
+
+**Spaced Review**：+1d（08-12）复述"邮件线程 vs 提取偏好"区分；+7d（08-18）复述 memory 形成机制。
+
 ## RAG 深度讲解（从大到小，2026-08-11 用户要求详细讲解后增量记录）
 
 > 用户背景：对 RAG 只停留在概念层，模糊感觉与 embedding model 相关。以下从"为什么存在"到"ActMail 落实"逐层拆解。

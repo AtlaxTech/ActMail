@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="ActMail permissioned AI inbox demo">
+    <meta name="description" content="ActMail turns email into governed, verifiable actions">
     <title>ActMail</title>
     <link rel="stylesheet" href="{{ url_for('static', path='/styles.css') }}">
     <script src="{{ url_for('static', path='/app.js') }}" defer></script>
@@ -14,11 +14,13 @@
       <aside class="sidebar" aria-label="Inbox">
         <header class="sidebar-header">
           <div>
-            <p class="eyebrow">Permissioned AI inbox</p>
+            <p class="eyebrow">AI execution control</p>
             <h1>ActMail</h1>
           </div>
           <span class="mode-label">Offline demo</span>
         </header>
+
+        <p class="sidebar-product-copy">Turns unstructured email into governed, verifiable work.</p>
 
         <div class="sidebar-section-label">
           <span>Inbox</span>
@@ -29,9 +31,13 @@
         </nav>
 
         <footer class="sidebar-footer">
-          <p class="helper-copy">All tools are local fakes. High-risk actions pause before any external write.</p>
+          <div class="presenter-control">
+            <span class="sidebar-footer-label">Interview demo</span>
+            <button id="presenter-toggle" class="quiet-button" type="button" aria-pressed="false">Show presenter mode</button>
+          </div>
+          <p class="helper-copy">Local fake tools exercise the real control path: validate, approve, execute, verify, recover.</p>
           <div class="demo-controls">
-            <button id="simulate-failure" class="quiet-button" type="button">Fail next calendar write</button>
+            <button id="simulate-failure" class="quiet-button" type="button">Arm recovery scenario</button>
             <button id="reset-demo" class="quiet-button" type="button">Reset demo</button>
           </div>
         </footer>
@@ -42,7 +48,7 @@
           <section class="empty-state">
             <p class="eyebrow">Inbox ready</p>
             <h2>Select an email</h2>
-            <p>Choose a fixture to inspect the email, evidence, plan, approval payload, and execution trace.</p>
+            <p>Choose a fixture to turn an unstructured request into controlled, traceable work.</p>
           </section>
         </div>
       </main>

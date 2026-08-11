@@ -1,6 +1,6 @@
 # ActMail Learning Notes
 
-This directory is the durable learning record. `.learning/progress.md` tracks where the guided build is; module notes preserve what was asked, how the user answered, mentor feedback, retries, evidence, and spaced-review attempts.
+This directory is the durable learning record. `.learning/progress.md` tracks where the guided build is; module notes preserve explanations, source walkthroughs, learner Q&A, Challenges, answers, mentor feedback, evidence, and spaced-review attempts.
 
 New module files follow [TEMPLATE.md](TEMPLATE.md). Do not overwrite earlier attempts; append corrections and reviews chronologically.
 

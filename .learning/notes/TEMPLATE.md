@@ -7,6 +7,50 @@
 - Mastery: `NOT_ASSESSED | LEARNING | STABLE | REVIEW_DUE`
 - Next review: `YYYY-MM-DD` or `—`
 
+## Teaching Notes — YYYY-MM-DD
+
+### Foundation & Learning Goal
+
+- Problem this module solves:
+- Prerequisites:
+
+### Vocabulary
+
+| Term | 中文/白话解释 | Meaning in ActMail |
+|---|---|---|
+
+### Analogy & Concrete Example
+
+- Analogy:
+- Input:
+- Output:
+
+### Behavior, Flow & Source Walkthrough
+
+- Observable behavior:
+- Step-by-step flow:
+- Key files/functions and important lines:
+
+### Why, Why Not & Failure
+
+- Why this design:
+- Alternative and trade-off:
+- Failure mode, detection, and recovery:
+
+### Recap
+
+- Causal chain:
+- English keywords/interview skeleton:
+
+## Learner Q&A
+
+### Q&A 1 — YYYY-MM-DD
+
+- Learner question:
+- Mentor clarification/example:
+- Resolved: `YES | PARTIAL | NO`
+- Remaining gap:
+
 ## MNN-Q1
 
 - Asked at: `YYYY-MM-DD HH:mm TZ`

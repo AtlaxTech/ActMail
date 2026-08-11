@@ -41,12 +41,13 @@ Follow `LEARNING_PLAYBOOK.md` exactly and advance only one module at a time:
 1. Identify the module, relevant source sections, file scope, and observable result.
 2. Build the smallest verifiable behavior; report files, commands, evidence, and risk.
 3. Teach before testing: state prerequisites, define every new term in plain language with Chinese/English labels, use an analogy and concrete input/output example, then walk through the relevant code. Explain Behavior, Flow, Source, Why, Why Not, Failure, and an interview skeleton.
-4. Open a learner Q&A phase. Answer foundational questions fully, revisit the code, and change teaching depth or examples until the user says the material is clear.
-5. Ask whether the user is ready for a Challenge. Never assess without an explicit yes. Confusion means `EXPLAINING`, not `RETRY`.
-6. Start with one plain-language question about already taught material. Increase to source tracing, trade-offs, failures, and English only as demonstrated mastery grows. Never introduce unexplained terminology in a Challenge.
-7. Record the original answer, feedback, and retries. Advance only after an independent causal explanation.
+4. Persist each explanation in the current module note before leaving `Explain`. The note must stand alone without chat history and include prerequisites, glossary, analogy/example, code walkthrough, causal flow, Why/Why Not, failure modes, and recap.
+5. Open a learner Q&A phase. Answer foundational questions fully, revisit the code, and change teaching depth or examples until the user says the material is clear. Append each learner question, clarification, and unresolved gap to the same note.
+6. Ask whether the user is ready for a Challenge. Never assess without an explicit yes. Confusion means `EXPLAINING`, not `RETRY`.
+7. Start with one plain-language question about already taught material. Increase to source tracing, trade-offs, failures, and English only as demonstrated mastery grows. Never introduce unexplained terminology in a Challenge.
+8. Record the original answer, feedback, and retries. Advance only after an independent causal explanation.
 
-The user may interrupt explanations at any time. Do not treat questions, “I do not understand,” or requests for another example as failed attempts. The hint ladder applies only after the user opts into a Challenge; it must never be used to withhold prerequisite teaching. Keep transient status in `.learning/progress.md`; persist teaching gaps, Challenge answers, feedback, and reviews in `.learning/notes/`.
+The user may interrupt explanations at any time. Do not treat questions, “I do not understand,” or requests for another example as failed attempts. The hint ladder applies only after the user opts into a Challenge; it must never be used to withhold prerequisite teaching. Keep transient status in `.learning/progress.md`; persist explanations, Q&A, teaching gaps, Challenge answers, feedback, and reviews in `.learning/notes/`. Never use “see chat” as a substitute for durable notes.
 
 At every stable learning checkpoint—including explanation/Q&A pauses, readiness, `PASS`, and `RETRY`—run relevant checks, synchronize progress and notes, and create one focused Git commit before another round. Do not combine separate rounds.
 

@@ -99,6 +99,8 @@ Codex 必须按以下顺序讲解：
 
 讲解深度由用户反馈决定。用户表示不理解时，Codex 必须换一种类比、缩小代码范围或补充例子，不能用更多未解释术语继续堆叠。
 
+Explain 的完成条件还包括：Codex 必须在同一轮把讲解写入当前 `.learning/notes/module-<nn>-<slug>.md`。记录至少包含 Foundation、Vocabulary、Analogy & Example、Behavior、Flow、Source Walkthrough、Why / Why Not、Failure 和 Recap。它必须能够脱离聊天记录独立用于复习，禁止只写“见对话”、只贴文件路径或复制未经整理的整段聊天。notes 尚未更新时不得进入 Readiness Gate。
+
 ### 4.3 Learner Q&A & Readiness Gate
 
 Explain 后进入不计分的自由问答阶段：
@@ -106,8 +108,9 @@ Explain 后进入不计分的自由问答阶段：
 1. Codex 主动询问哪些术语、代码行或因果关系仍不清楚；
 2. 用户可以无限次追问、要求重讲、举例或从更基础处开始；
 3. Codex 完整回答这些教学问题，不得以“Challenge 不能给答案”为由保留基础知识；
-4. 只有用户明确表示“理解了，准备好接受 Challenge”后，状态才从 `EXPLAINING` 变为 `READY_FOR_CHALLENGE`；
-5. 未明确 ready 时不得出题。用户的困惑不是失败，不记为 `RETRY`。
+4. 每次 Q&A 后，Codex 在同一轮把用户问题、mentor 澄清、使用的新例子、是否已解决和剩余理解缺口追加到对应 module note；
+5. 只有用户明确表示“理解了，准备好接受 Challenge”，且 Explanation/Q&A notes 已同步后，状态才从 `EXPLAINING` 变为 `READY_FOR_CHALLENGE`；
+6. 未明确 ready 时不得出题。用户的困惑不是失败，不记为 `RETRY`。
 
 ### 4.4 Challenge
 
@@ -357,7 +360,15 @@ Codex 在 guided build 期间维护 `<repo-root>/.learning/progress.md`，只记
 
 ### 11.2 持久学习笔记
 
-`.learning/notes/` 是用户的长期复习材料，不属于可删除的运行状态；Demo reset、脚手架重建和进度清理均不得删除或覆盖它。每个 Challenge 记录至少包含：
+`.learning/notes/` 是用户的长期复习材料，不属于可删除的运行状态；Demo reset、脚手架重建和进度清理均不得删除或覆盖它。每个模块笔记先保存教学内容：
+
+- 本模块目标、前置知识和中英术语表；
+- 白话解释、类比、具体输入/输出例子和源码带读；
+- Behavior / Flow / Why / Why Not / Failure 的完整因果链；
+- 用户在 Q&A 中的问题、mentor 的澄清、是否解决和剩余缺口；
+- 可独立复习的摘要与英文关键词骨架。
+
+进入考察后，每个 Challenge 记录至少包含：
 
 - 稳定题号、模块、日期、题目和目标源码/证据；
 - 用户原始回答与每次重答；
@@ -365,7 +376,7 @@ Codex 在 guided build 期间维护 `<repo-root>/.learning/progress.md`，只记
 - `next_review_at`、复习次数和掌握状态；
 - 一条适合主动回忆的简短提示，不附带答案。
 
-Codex 在每次用户回答和反馈后自动更新笔记，无需再次请求用户确认。笔记只记录教学内容；密钥、真实 PII、隐藏推理和无关聊天不得写入。
+Codex 在每次 Explain、Q&A、用户作答和反馈后自动更新笔记，无需再次请求用户确认。笔记保存经过组织的教学内容而非聊天转录；密钥、真实 PII、隐藏推理和无关聊天不得写入。
 
 ## 12. 中断与恢复教学会话
 
@@ -390,6 +401,7 @@ Codex 在每次用户回答和反馈后自动更新笔记，无需再次请求�
 - Before implementing or explaining ActMail, read `PRD.md`, `TECH_DESIGN.md`, and `LEARNING_PLAYBOOK.md` from the repository root.
 - For guided learning sessions, follow `LEARNING_PLAYBOOK.md` exactly: implement one module, stop at its Challenge, wait for the user's answer, correct it, and only then continue.
 - Teach prerequisites and terminology, complete learner Q&A, and obtain explicit readiness before issuing any Challenge.
+- Persist every explanation, source walkthrough, learner question, and clarification in the current module note before readiness.
 - Never write teaching prompts, answers, or progress into `PRD.md` or `TECH_DESIGN.md`.
 - Keep transient learning state only in `.learning/progress.md`.
 - Persist Challenge questions, user answers, mentor feedback, and review attempts under `.learning/notes/`.

@@ -140,7 +140,7 @@ Technical identifiers use Geist and are selectable.
 - Settings opens from the lower-left profile control as an anchored, non-modal surface.
 - Global Ask ActMail opens from its lower-left rail control as a non-modal assistant surface, preserving mailbox visibility.
 - Message AI opens beside the message-level sparkle control and is scoped to the selected thread; it is not a duplicate of global Ask.
-- Labels and filters use contextual sheets. Exact-send review may use a blocking dialog because it is the terminal authorization boundary.
+- Labels, account connection, and filters use non-modal contextual sheets beside the invoking control. Exact-send review may use a blocking dialog because it is the terminal authorization boundary.
 - Every dialog has a title, concise purpose, close action, visible form labels, and explicit primary/secondary actions.
 - Origin-aware surfaces animate from the control that opened them and return there when closed.
 - Escape and backdrop close are allowed only before a terminal send decision.
@@ -149,8 +149,11 @@ Technical identifiers use Geist and are selectable.
 
 - Reader actions are grouped into small glass shells above the content rather than embedded in a flat toolbar.
 - Each shell has an outer translucent ring, inner hairline, soft ambient depth, and rounded icon targets.
+- Response, organization, timing, and overflow actions each live in their own capsule. Every visible action produces a persisted state change, opens its contextual control, or reports an explicit result.
 - Synchronization is a dedicated refresh action and never opens Settings.
 - Automations uses a lightning/shortcut metaphor; filter glyphs are reserved for filter controls.
+- Automations opens beside the control that launched it, with a left-bottom transform origin from the sidebar and a top-edge origin from the message-list filter control.
+- The profile row identifies the Atlax Tech workspace and shows only a plain `AI connected` or `Connect AI provider` state. Model names and masked credentials stay inside BYOK settings.
 
 ### 5.12 Full-height workspaces
 
@@ -188,7 +191,7 @@ Selected-text transformation should preserve the selection when possible. If the
 
 - Initial reader: `Your mailbox is becoming knowledge.` with one short explanation.
 - Offline AI: fixture summaries remain usable; DeepSeek-dependent controls explain `Connect DeepSeek` and open settings.
-- Loading: disable only the relevant action, keep the rest of the mailbox navigable where safe, and display a concrete operation such as `DeepSeek is summarizing 12 messages`.
+- Loading: disable only the relevant action, keep the rest of the mailbox navigable where safe, and display a concrete operation such as `DeepSeek is summarizing 24 messages`.
 - Provider error: retain user input/draft and offer retry after checking key, model, balance, and network.
 - Empty category: state what the filter means and offer `Show all mail`.
 - Zero tasks/calendar: explain that items appear when mail contains an owned action or event.
@@ -197,7 +200,7 @@ Selected-text transformation should preserve the selection when possible. If the
 
 - Every icon button has an accessible name and tooltip when its meaning is not universal.
 - Keyboard focus uses a 2px accent outline with offset.
-- Dialog focus stays within the native `dialog` element.
+- Only modal authorization dialogs trap focus. Origin-aware mailbox panels are non-modal and leave the invoking workspace available.
 - Inputs have visible labels; placeholder text is never the only instruction.
 - Click targets are at least 36×36px on desktop and 44×44px on narrow screens.
 - Color is never the only carrier of unread, status, risk, or task state.

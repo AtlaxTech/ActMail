@@ -99,6 +99,24 @@ _INFORMATIONAL_PROPOSALS = {
     },
 }
 
+_SUPPLEMENTAL_NEWSLETTERS = {
+    "email-community-roundup",
+    "email-product-launch-news",
+}
+
+_SUPPLEMENTAL_INFORMATION = {
+    "email-github-security",
+    "email-stripe-receipt",
+    "email-design-handoff",
+    "email-sales-pipeline",
+    "email-support-resolved",
+    "email-flight-itinerary",
+    "email-calendar-reminder",
+    "email-apple-receipt",
+    "email-otp-code",
+    "email-cloud-renewal",
+}
+
 
 def _proposal_for(email: Email) -> dict:
     """Fixed proposal per fixture (PRD §5 seed scenarios)."""
@@ -179,6 +197,16 @@ def _proposal_for(email: Email) -> dict:
     if eid in _INFORMATIONAL_PROPOSALS:
         return {
             **_INFORMATIONAL_PROPOSALS[eid],
+            "confidence": 0.92,
+            "uncertainties": [],
+        }
+    if eid in _SUPPLEMENTAL_INFORMATION | _SUPPLEMENTAL_NEWSLETTERS:
+        return {
+            "intent": "newsletter" if eid in _SUPPLEMENTAL_NEWSLETTERS else "info_notification",
+            "priority": "low" if email.id in _SUPPLEMENTAL_NEWSLETTERS else "normal",
+            "summary": email.body.split(".", 1)[0] + ".",
+            "entities": {},
+            "retrieval_query": "",
             "confidence": 0.92,
             "uncertainties": [],
         }

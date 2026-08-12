@@ -6,8 +6,8 @@
     <meta name="description" content="ActMail — a knowledge-base-like mailbox with governed AI agents">
     <meta name="theme-color" content="#f6f7f8">
     <title>ActMail — AI-native mailbox</title>
-    <link rel="stylesheet" href="{{ url_for('static', path='/styles.css') }}">
-    <script src="{{ url_for('static', path='/app.js') }}" defer></script>
+    <link rel="stylesheet" href="{{ url_for('static', path='/styles.css') }}?v=20260812-pointer-drag-5">
+    <script src="{{ url_for('static', path='/app.js') }}?v=20260812-pointer-drag-5" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#reader">Skip to message</a>
@@ -43,11 +43,9 @@
 
         <section class="nav-section" aria-labelledby="accounts-title">
           <div class="nav-heading" id="accounts-title">Accounts</div>
-          <button class="account-item is-selected" type="button">
-            <span class="account-avatar">FL</span><span>Gmail · Demo</span><b>12</b>
-          </button>
-          <button class="account-item" type="button" disabled>
-            <span class="account-avatar muted">+</span><span>Add account</span>
+          <div id="account-list" class="account-list"></div>
+          <button id="add-account" class="account-item add-account-item" type="button">
+            <span class="account-avatar muted"><i class="ph ph-plus" aria-hidden="true"></i></span><span>Add account</span>
           </button>
         </section>
 
@@ -70,8 +68,8 @@
             <i class="ph ph-lightning" aria-hidden="true"></i><span>Automations</span>
           </button>
           <button id="settings-button" class="profile-card" type="button">
-            <span class="profile-avatar">FL</span>
-            <span><strong>Fiona Lowe</strong><small id="provider-status">DeepSeek not connected</small></span>
+            <span id="profile-avatar" class="profile-avatar">AT</span>
+            <span><strong id="profile-name">Atlax Tech</strong><small id="provider-status">Connect AI provider</small></span>
             <i class="ph ph-gear" aria-hidden="true"></i>
           </button>
         </div>
@@ -121,28 +119,32 @@
       <main id="reader" class="reader" tabindex="-1">
         <header class="reader-toolbar">
           <div class="floating-tool-shell toolbar-back-shell">
-            <button class="icon-button" id="back-button" type="button" aria-label="Back to message list">
+            <button class="icon-button" id="back-button" type="button" aria-label="Back to message list" title="Back to message list">
               <i class="ph ph-arrow-left" aria-hidden="true"></i>
             </button>
           </div>
-          <div class="floating-tool-shell">
+          <div class="floating-tool-shell toolbar-response-shell">
             <div class="toolbar-group">
-            <button class="icon-button" id="reply-toolbar" type="button" aria-label="Reply">
-              <i class="ph ph-arrow-bend-up-left" aria-hidden="true"></i>
-            </button>
-            <button class="icon-button" id="forward-toolbar" type="button" aria-label="Forward">
-              <i class="ph ph-arrow-bend-up-right" aria-hidden="true"></i>
-            </button>
+              <button class="icon-button" id="reply-toolbar" type="button" aria-label="Reply" title="Reply"><i class="ph ph-arrow-bend-up-left" aria-hidden="true"></i></button>
+              <button class="icon-button" id="reply-all-toolbar" type="button" aria-label="Reply all" title="Reply all"><i class="ph ph-user-circle" aria-hidden="true"></i></button>
+              <button class="icon-button" id="forward-toolbar" type="button" aria-label="Forward" title="Forward"><i class="ph ph-arrow-bend-up-right" aria-hidden="true"></i></button>
             </div>
           </div>
           <div class="floating-tool-shell toolbar-actions-shell">
             <div class="toolbar-group">
-              <button class="icon-button" id="tag-message" type="button" aria-label="Label message"><i class="ph ph-tag"></i></button>
-              <button class="icon-button" id="star-message" type="button" aria-label="Star message"><i class="ph ph-star"></i></button>
-              <button class="icon-button" id="archive-message" type="button" aria-label="Archive message"><i class="ph ph-archive"></i></button>
-              <button class="icon-button" id="snooze-message" type="button" aria-label="Snooze message"><i class="ph ph-clock"></i></button>
-              <button class="icon-button" id="more-message" type="button" aria-label="More actions"><i class="ph ph-dots-three"></i></button>
+              <button class="icon-button" id="tag-message" type="button" aria-label="Label message" title="Label"><i class="ph ph-tag"></i></button>
+              <button class="icon-button" id="star-message" type="button" aria-label="Star message" title="Star"><i class="ph ph-star"></i></button>
+              <button class="icon-button" id="archive-message" type="button" aria-label="Archive message" title="Archive"><i class="ph ph-archive"></i></button>
             </div>
+          </div>
+          <div class="floating-tool-shell toolbar-time-shell">
+            <div class="toolbar-group">
+              <button class="icon-button" id="mark-unread-message" type="button" aria-label="Mark unread" title="Mark unread"><i class="ph ph-envelope-simple"></i></button>
+              <button class="icon-button" id="snooze-message" type="button" aria-label="Snooze message" title="Snooze until tomorrow"><i class="ph ph-clock"></i></button>
+            </div>
+          </div>
+          <div class="floating-tool-shell toolbar-more-shell">
+            <button class="icon-button" id="more-message" type="button" aria-label="More actions" title="More actions"><i class="ph ph-dots-three"></i></button>
           </div>
         </header>
 
@@ -260,7 +262,7 @@
       </form>
     </dialog>
 
-    <dialog id="labels-dialog" class="sheet-dialog">
+    <dialog id="labels-dialog" class="anchored-dialog labels-dialog">
       <section class="sheet settings-sheet">
         <header class="sheet-header"><div class="sheet-title"><span class="sheet-icon"><i class="ph ph-tag"></i></span><div><p>Smart Labels</p><span>Three defaults + up to three custom labels</span></div></div><button class="icon-button" data-close="labels-dialog"><i class="ph ph-x"></i></button></header>
         <div id="label-manager-list" class="manager-list"></div>
@@ -274,7 +276,19 @@
       </section>
     </dialog>
 
-    <dialog id="filters-dialog" class="sheet-dialog">
+    <dialog id="account-dialog" class="anchored-dialog account-dialog">
+      <form id="account-form" class="sheet settings-sheet">
+        <header class="sheet-header"><div class="sheet-title"><span class="sheet-icon"><i class="ph ph-envelope-simple"></i></span><div><p>Add a mock account</p><span>Exercise the complete local account flow</span></div></div><button class="icon-button" type="button" data-close="account-dialog"><i class="ph ph-x"></i></button></header>
+        <section class="account-connect-note"><i class="ph ph-shield-check"></i><p>This demo stores account configuration locally. It does not contact Gmail, Outlook, iCloud, Yahoo, or QQ Mail.</p></section>
+        <label class="field-label">Provider<select id="account-provider"><option>Gmail</option><option>Outlook</option><option>iCloud</option><option>Yahoo</option><option>QQ Mail</option></select></label>
+        <label class="field-label">Display name<input id="account-display-name" value="Atlax Tech · Gmail" maxlength="64"></label>
+        <label class="field-label">Mock email<input id="account-email" type="email" value="demo@atlax-tech.example" autocomplete="off"></label>
+        <div id="account-feedback" class="inline-feedback">New accounts start empty and can be selected like any other inbox.</div>
+        <footer class="sheet-footer"><button class="primary-button" type="submit">Connect mock account</button></footer>
+      </form>
+    </dialog>
+
+    <dialog id="filters-dialog" class="anchored-dialog automations-dialog">
       <section class="sheet settings-sheet">
         <header class="sheet-header"><div class="sheet-title"><span class="sheet-icon"><i class="ph ph-funnel"></i></span><div><p>Smart Filters</p><span>Mailbox shortcuts described in plain language</span></div></div><button class="icon-button" data-close="filters-dialog"><i class="ph ph-x"></i></button></header>
         <div id="filter-manager-list" class="manager-list"></div>
@@ -300,6 +314,12 @@
     </dialog>
 
     <div id="tag-popover" class="tag-popover" hidden></div>
+    <div id="more-popover" class="tag-popover toolbar-more-popover" role="menu" hidden>
+      <strong>More mail actions</strong>
+      <button type="button" data-more-action="mark-unread"><i class="ph ph-envelope-simple"></i><span>Mark as unread</span></button>
+      <button type="button" data-more-action="copy-sender"><i class="ph ph-user-circle"></i><span>Copy sender address</span></button>
+      <button type="button" data-more-action="show-evidence"><i class="ph ph-flow-arrow"></i><span>Open evidence trace</span></button>
+    </div>
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   </body>
 </html>

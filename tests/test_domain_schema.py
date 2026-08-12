@@ -23,10 +23,10 @@ FIXTURES = Path(__file__).resolve().parent.parent / "data" / "fixtures" / "email
 # --- fixtures load -------------------------------------------------------
 
 def test_seed_emails_load_into_schema():
-    """The 12-message mission demo must parse at the email trust boundary."""
+    """The 24-message multi-account demo parses at the email trust boundary."""
     data = json.loads(FIXTURES.read_text())
     emails = [Email(**e) for e in data["emails"]]
-    assert len(emails) == 12
+    assert len(emails) == 24
     ids = {e.id for e in emails}
     assert ids == {
         "email-alpha-review",
@@ -41,6 +41,18 @@ def test_seed_emails_load_into_schema():
         "email-release-notice",
         "email-competitor-brief",
         "email-customer-pulse",
+        "email-github-security",
+        "email-stripe-receipt",
+        "email-design-handoff",
+        "email-sales-pipeline",
+        "email-support-resolved",
+        "email-flight-itinerary",
+        "email-calendar-reminder",
+        "email-apple-receipt",
+        "email-otp-code",
+        "email-cloud-renewal",
+        "email-community-roundup",
+        "email-product-launch-news",
     }
 
 

@@ -21,6 +21,7 @@ from app.domain.mailbox import (
     DraftCreate,
     DraftOperation,
     DraftUpdate,
+    MailAccountCreate,
     MessageTagCommand,
     MessageAskCommand,
     SendDecision,
@@ -64,6 +65,33 @@ DEFAULT_LABELS = (
             "that usually do not require a reply."
         ),
         "color": "#6a5cff",
+    },
+)
+
+DEFAULT_ACCOUNTS = (
+    {
+        "account_id": "gmail",
+        "provider": "Gmail",
+        "display_name": "Atlax Tech · Gmail",
+        "email": "team@atlax-tech.example",
+    },
+    {
+        "account_id": "outlook",
+        "provider": "Outlook",
+        "display_name": "Atlax Tech · Outlook",
+        "email": "projects@atlax-tech.example",
+    },
+    {
+        "account_id": "icloud",
+        "provider": "iCloud",
+        "display_name": "Atlax Tech · iCloud",
+        "email": "studio@atlax-tech.example",
+    },
+    {
+        "account_id": "qqmail",
+        "provider": "QQ Mail",
+        "display_name": "Atlax Tech · QQ Mail",
+        "email": "china@atlax-tech.example",
     },
 )
 
@@ -116,7 +144,11 @@ class MailboxService:
 
     def _seed(self) -> None:
         emails = self._email_dicts()
-        self._repo.ensure_messages([email["id"] for email in emails])
+        added_message_ids = set(
+            self._repo.ensure_messages([email["id"] for email in emails])
+        )
+        for account in DEFAULT_ACCOUNTS:
+            self._repo.ensure_account(**account)
         for label in DEFAULT_LABELS:
             self._repo.ensure_default_label(**label)
 
@@ -161,10 +193,20 @@ class MailboxService:
                 }
             )
 
-        # Establish the initial inbox organization using deterministic rules.
-        # A configured BYOK refresh replaces these with live-model assignments.
-        if not self._repo.message_labels():
-            self._classify_with_rules(emails, source="rule-engine")
+        # Establish initial organization for fixture mail inserted into this
+        # database for the first time. This upgrades an existing demo database
+        # when fixtures grow without restoring labels the user removed.
+        # A configured BYOK refresh can later add live-model assignments.
+        label_assignments = self._repo.message_labels()
+        added_emails = [
+            email for email in emails if email["id"] in added_message_ids
+        ]
+        if added_emails:
+            self._classify_with_rules(added_emails, source="rule-engine")
+
+        # The default smart filter is a one-time inbox bootstrap. Reapplying it
+        # on every startup would undo later read/unread choices.
+        if not label_assignments:
             for item in self._repo.list_filters():
                 if item["enabled"]:
                     self._apply_filter(item)
@@ -236,10 +278,22 @@ class MailboxService:
         configured = self._repo.get_provider_settings(include_secret=False)
         calendar = self._calendar_events(brief)
         unread = sum(1 for email in enriched if email["state"]["unread"])
+        accounts = []
+        for account in self._repo.list_accounts():
+            account_messages = [
+                item for item in enriched if item.get("account_id") == account["account_id"]
+            ]
+            accounts.append(
+                {
+                    **account,
+                    "count": sum(not item["state"]["archived"] for item in account_messages),
+                    "unread": sum(item["state"]["unread"] for item in account_messages),
+                }
+            )
         return {
             "account": {
-                "name": "Fiona Lowe",
-                "email": "you@actmail.example",
+                "name": "Atlax Tech",
+                "email": "team@atlax-tech.example",
                 "plan": "Local demo",
             },
             "folders": {
@@ -250,6 +304,7 @@ class MailboxService:
                 "sent": len(self._tool_store.messages)
                 + sum(1 for item in self._drafts() if item["status"] == "sent"),
             },
+            "accounts": accounts,
             "messages": enriched,
             "smart_labels": labels,
             "smart_filters": self._repo.list_filters(),
@@ -273,6 +328,17 @@ class MailboxService:
                 "retrieval_mode": "mail + memory + LanceDB knowledge",
             },
         }
+
+    def add_account(self, command: MailAccountCreate) -> dict[str, Any]:
+        account_id = f"{_slug(command.provider.value)}-{uuid.uuid4().hex[:8]}"
+        return self._repo.create_account(
+            {
+                "account_id": account_id,
+                "provider": command.provider.value,
+                "display_name": command.display_name.strip(),
+                "email": command.email,
+            }
+        )
 
     def _drafts(self) -> list[dict[str, Any]]:
         return self._repo.list_drafts()

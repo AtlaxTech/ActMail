@@ -66,6 +66,28 @@ class FilterAction(StrEnum):
     APPLY_LABEL = "apply_label"
 
 
+class MailProvider(StrEnum):
+    GMAIL = "Gmail"
+    OUTLOOK = "Outlook"
+    ICLOUD = "iCloud"
+    YAHOO = "Yahoo"
+    QQ_MAIL = "QQ Mail"
+
+
+class MailAccountCreate(StrictModel):
+    provider: MailProvider
+    display_name: str = Field(min_length=2, max_length=64)
+    email: str = Field(min_length=3, max_length=254)
+
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, value: str) -> str:
+        cleaned = value.strip().lower()
+        if "@" not in cleaned or any(character.isspace() for character in cleaned):
+            raise ValueError("account email must be a valid email address")
+        return cleaned
+
+
 class DraftCommand(StrictModel):
     email_id: str | None = Field(default=None, max_length=128)
     mode: ComposeMode = ComposeMode.COMPOSE
@@ -80,7 +102,7 @@ class DraftCommand(StrictModel):
     bcc: list[str] = Field(default_factory=list, max_length=30)
     subject: str = Field(default="", max_length=240)
     attachments: list[str] = Field(default_factory=list, max_length=12)
-    signature: str = Field(default="Best,\nFiona", max_length=500)
+    signature: str = Field(default="Best,\nAtlax Tech", max_length=500)
 
     @field_validator("to", "cc", "bcc")
     @classmethod

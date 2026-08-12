@@ -31,7 +31,7 @@ def _decision(packet: dict, value: str = "approve") -> dict:
     }
 
 
-def test_empty_brief_has_twelve_packets_compiled_into_four_missions(demo):
+def test_empty_brief_has_twenty_four_packets_compiled_into_four_missions(demo):
     _application, client = demo
 
     response = client.get("/api/work-brief")
@@ -39,14 +39,14 @@ def test_empty_brief_has_twelve_packets_compiled_into_four_missions(demo):
     assert response.status_code == 200
     brief = response.json()["brief"]
     assert brief["metrics"] == {
-        "email_count": 12,
+        "email_count": 24,
         "mission_count": 4,
         "attention_count": 0,
         "decision_count": 0,
         "no_touch_count": 0,
         "automation_rate": 0,
         "estimated_review_minutes": 8,
-        "reclaimed_minutes": 232,
+        "reclaimed_minutes": 472,
         "evidence_protected_count": 0,
         "safe_steps_completed": 0,
         "writes_waiting": 0,
@@ -69,7 +69,7 @@ def test_prepare_creates_decision_ready_batch_from_real_runs(demo):
     categories = {
         packet["email"]["id"]: packet["category"] for packet in brief["packets"]
     }
-    assert categories == {
+    core_categories = {
         "email-contract-review": "blocked_by_evidence",
         "email-alpha-review": "ready_for_approval",
         "email-alpha-results": "fyi_only",
@@ -83,15 +83,22 @@ def test_prepare_creates_decision_ready_batch_from_real_runs(demo):
         "email-competitor-brief": "fyi_only",
         "email-customer-pulse": "fyi_only",
     }
+    assert {key: categories[key] for key in core_categories} == core_categories
+    assert len(categories) == 24
+    assert all(
+        category == "fyi_only"
+        for email_id, category in categories.items()
+        if email_id not in {"email-contract-review", "email-alpha-review"}
+    )
     assert brief["metrics"] == {
-        "email_count": 12,
+        "email_count": 24,
         "mission_count": 4,
         "attention_count": 2,
         "decision_count": 1,
-        "no_touch_count": 10,
-        "automation_rate": 83,
+        "no_touch_count": 22,
+        "automation_rate": 92,
         "estimated_review_minutes": 30,
-        "reclaimed_minutes": 210,
+        "reclaimed_minutes": 450,
         "evidence_protected_count": 1,
         "safe_steps_completed": 4,
         "writes_waiting": 2,

@@ -18,6 +18,7 @@ from app.domain.mailbox import (
     DraftCommand,
     DraftCreate,
     DraftUpdate,
+    MailAccountCreate,
     MessageTagCommand,
     MessageAskCommand,
     SendDecision,
@@ -56,6 +57,11 @@ def get_email(email_id: str, request: Request) -> dict:
 @router.get("/mailbox")
 def get_mailbox(request: Request) -> dict:
     return {"mailbox": _mailbox(request).snapshot()}
+
+
+@router.post("/mailbox/accounts", status_code=201)
+def add_mailbox_account(payload: MailAccountCreate, request: Request) -> dict:
+    return {"account": _mailbox(request).add_account(payload)}
 
 
 @router.get("/mailbox/search")

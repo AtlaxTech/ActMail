@@ -27,6 +27,7 @@ class EmailEntities(BaseModel):
 
 class Email(BaseModel):
     id: str
+    account_id: str = Field(default="gmail", min_length=1, max_length=80)
     sender: str
     recipients: list[str] = Field(default_factory=list)
     subject: str
@@ -37,6 +38,7 @@ class Email(BaseModel):
 class EmailSummary(BaseModel):
     """Projection of Email for the inbox list (FR-1)."""
     id: str
+    account_id: str = Field(default="gmail", min_length=1, max_length=80)
     sender: str
     subject: str
     received_at: datetime

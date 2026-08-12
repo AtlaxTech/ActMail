@@ -50,9 +50,13 @@ def test_shell_health_and_fixture_inbox_are_available(demo):
     assert "Knowledge mailbox" in shell.text
     assert "Mailbox indexed as knowledge" in shell.text
     assert "Human review required before send" in shell.text
+    assert "Atlax Tech" in shell.text
+    assert "Fiona Lowe" not in shell.text
+    assert "DeepSeek not connected" not in shell.text
     assert "/static/app.js" in shell.text
-    assert len(inbox.json()["emails"]) == 12
+    assert len(inbox.json()["emails"]) == 24
     assert shell.headers["x-frame-options"] == "DENY"
+    assert shell.headers["cache-control"] == "no-store"
     assert "default-src 'self'" in shell.headers["content-security-policy"]
 
 
@@ -60,13 +64,21 @@ def test_demo_ui_exposes_the_control_story_instead_of_only_analysis(demo):
     _application, client = demo
 
     script = client.get("/static/app.js")
+    shell = client.get("/")
 
     assert script.status_code == 200
+    assert script.headers["cache-control"] == "no-store"
     assert "ActMail treats mail as a knowledge base" in script.text
     assert "DeepSeek is writing" in script.text
-    assert "Human review required before send" in client.get("/").text
+    assert "Human review required before send" in shell.text
+    assert 'id="account-dialog"' in shell.text
+    assert 'id="reply-all-toolbar"' in shell.text
+    assert 'id="mark-unread-message"' in shell.text
+    assert 'id="more-popover"' in shell.text
     assert "/api/mailbox/assistant/plans" in script.text
     assert "/api/mailbox/drafts/" in script.text
+    assert "document.elementFromPoint(pointerEvent.clientX" in script.text
+    assert 'openAnchoredDialog("labels-dialog", "manage-labels")' in script.text
     assert "attachments_ignored" not in script.text
 
 
@@ -221,7 +233,7 @@ def test_reset_clears_runs_effects_and_restores_two_demo_preferences(demo):
 
     reset = client.post("/api/demo/reset")
 
-    assert reset.json() == {"status": "reset", "email_count": 12, "memory_count": 2}
+    assert reset.json() == {"status": "reset", "email_count": 24, "memory_count": 2}
     assert client.get(f"/api/runs/{paused['run_id']}").status_code == 404
     assert application.state.container.tool_store.count(ToolName.MAIL_SEND) == 0
 

@@ -19,7 +19,7 @@ class StubLiveAI:
                     "messages": [
                         {
                             "id": "email-alpha-review",
-                            "summary": "Jordan needs Fiona to schedule the Project Alpha review.",
+                            "summary": "Jordan needs Atlax Tech to schedule the Project Alpha review.",
                             "summary_points": ["Reply with a time", "Book 30 minutes"],
                             "labels": ["important"],
                             "action_items": [
@@ -34,7 +34,7 @@ class StubLiveAI:
             return (
                 {
                     "subject": "Re: Project Alpha review meeting next week",
-                    "body": "Hi Jordan,\n\nThursday at 10:00 works for me.\n\nBest,\nFiona",
+                    "body": "Hi Jordan,\n\nThursday at 10:00 works for me.\n\nBest,\nAtlax Tech",
                     "replacement": "Thursday at 10:00 works for me.",
                 },
                 usage,
@@ -57,7 +57,7 @@ class StubLiveAI:
         if "grounded message assistant" in system:
             return (
                 {
-                    "answer": "Jordan is waiting for Fiona to confirm a review time.",
+                    "answer": "Jordan is waiting for Atlax Tech to confirm a review time.",
                     "source_ids": ["email:email-alpha-review"],
                 },
                 usage,
@@ -116,14 +116,23 @@ def test_mailbox_snapshot_is_a_real_mutable_product_projection(tmp_path):
         mailbox = response.json()["mailbox"]
 
         assert response.status_code == 200
-        assert len(mailbox["messages"]) == 12
+        assert mailbox["account"] == {
+            "name": "Atlax Tech",
+            "email": "team@atlax-tech.example",
+            "plan": "Local demo",
+        }
+        assert len(mailbox["messages"]) == 24
+        assert {account["provider"] for account in mailbox["accounts"]} == {
+            "Gmail", "Outlook", "iCloud", "QQ Mail"
+        }
+        assert sum(account["count"] for account in mailbox["accounts"]) == 24
         assert {label["label_id"] for label in mailbox["smart_labels"]} == {
             "important",
             "promotion",
             "notification",
         }
         assert len(mailbox["tasks"]) == 3
-        assert mailbox["knowledge"]["mail_items"] == 12
+        assert mailbox["knowledge"]["mail_items"] == 24
 
         updated = client.patch(
             "/api/mailbox/messages/email-alpha-review",
@@ -170,6 +179,71 @@ def test_smart_label_contract_keeps_defaults_and_caps_custom_labels(tmp_path):
         assert overflow.status_code == 422
 
 
+def test_mock_account_can_be_added_and_selected_by_the_client_projection(tmp_path):
+    application = _demo(tmp_path)
+    with TestClient(application, raise_server_exceptions=False) as client:
+        created = client.post(
+            "/api/mailbox/accounts",
+            json={
+                "provider": "Yahoo",
+                "display_name": "Atlax Tech · Yahoo",
+                "email": "labs@atlax-tech.example",
+            },
+        )
+        mailbox = client.get("/api/mailbox").json()["mailbox"]
+
+        assert created.status_code == 201, created.text
+        assert created.json()["account"]["provider"] == "Yahoo"
+        added = next(
+            account for account in mailbox["accounts"] if account["provider"] == "Yahoo"
+        )
+        assert added["email"] == "labs@atlax-tech.example"
+        assert added["count"] == 0
+
+        duplicate = client.post(
+            "/api/mailbox/accounts",
+            json={
+                "provider": "Yahoo",
+                "display_name": "Duplicate",
+                "email": "labs@atlax-tech.example",
+            },
+        )
+        assert duplicate.status_code == 422
+
+
+def test_fixture_growth_is_classified_without_restoring_user_removed_labels(tmp_path):
+    runtime = tmp_path / "runtime"
+    application = _demo(tmp_path)
+    with TestClient(application, raise_server_exceptions=False) as client:
+        removed = client.post(
+            "/api/mailbox/messages/email-github-security/labels",
+            json={"label_id": "notification", "applied": False},
+        )
+        assert removed.status_code == 200
+
+    repository = application.state.container.mailbox._repo
+    with repository._conn:
+        repository._conn.execute(
+            "DELETE FROM message_labels WHERE message_id = ?",
+            ("email-product-launch-news",),
+        )
+        repository._conn.execute(
+            "DELETE FROM mailbox_message_state WHERE message_id = ?",
+            ("email-product-launch-news",),
+        )
+
+    restarted = create_app(runtime)
+    with TestClient(restarted, raise_server_exceptions=False) as client:
+        messages = client.get("/api/mailbox").json()["mailbox"]["messages"]
+        manual = next(item for item in messages if item["id"] == "email-github-security")
+        newly_inserted = next(
+            item for item in messages if item["id"] == "email-product-launch-news"
+        )
+
+        assert not any(label["label_id"] == "notification" for label in manual["labels"])
+        assert any(label["label_id"] == "promotion" for label in newly_inserted["labels"])
+
+
 def test_byok_is_live_capable_and_never_returns_the_secret(tmp_path):
     application = _demo(tmp_path)
     with TestClient(application, raise_server_exceptions=False) as client:
@@ -199,7 +273,7 @@ def test_live_ai_refresh_persists_summary_label_and_task(tmp_path):
 
         assert refreshed.status_code == 200, refreshed.text
         assert refreshed.json()["result"]["processed"] == 1
-        assert message["summary"].startswith("Jordan needs Fiona")
+        assert message["summary"].startswith("Jordan needs Atlax Tech")
         assert message["summary_points"] == ["Reply with a time", "Book 30 minutes"]
         assert any(label["source"] == "ai:deepseek-v4-flash" for label in message["labels"])
         assert any(task["source"] == "thread-agent" for task in message["tasks"])
@@ -263,7 +337,7 @@ def test_traditional_draft_can_be_reviewed_without_ai(tmp_path):
                 "cc": [],
                 "bcc": [],
                 "subject": "Project update",
-                "body": "Hi,\n\nThe milestone is on track.\n\nBest,\nFiona",
+                "body": "Hi,\n\nThe milestone is on track.\n\nBest,\nAtlax Tech",
                 "attachments": ["milestone.pdf"],
                 "style": "professional",
                 "language": "English",

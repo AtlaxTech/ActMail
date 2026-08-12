@@ -29,6 +29,9 @@ class LiveAIUnavailable(RuntimeError):
     pass
 
 
+DEFAULT_DEEPSEEK_MODEL = "deepseek-v4-flash"
+
+
 def _client(config: dict[str, Any]):
     import openai
 
@@ -36,6 +39,56 @@ def _client(config: dict[str, Any]):
     if not base_url.startswith(("https://", "http://127.0.0.1", "http://localhost")):
         raise ValueError("BYOK base URL must use HTTPS")
     return openai.OpenAI(api_key=config["api_key"], base_url=base_url)
+
+
+def _json_mode_options(config: dict[str, Any]) -> dict[str, Any]:
+    """Keep structured mailbox calls out of DeepSeek V4's default thinking mode.
+
+    DeepSeek V4 enables thinking by default. These product calls need a compact,
+    schema-shaped JSON result, so reasoning tokens add latency and can consume a
+    small connection-test budget before any final JSON is emitted. The option is
+    intentionally limited to DeepSeek endpoints so compatible providers do not
+    receive a vendor-specific field.
+    """
+
+    provider = str(config.get("provider") or "deepseek").lower()
+    base_url = str(config.get("base_url") or "https://api.deepseek.com").lower()
+    if provider == "deepseek" or "api.deepseek.com" in base_url:
+        return {"extra_body": {"thinking": {"type": "disabled"}}}
+    return {}
+
+
+def _provider_error_message(exc: Exception) -> str:
+    """Translate provider failures into useful messages without exposing secrets."""
+
+    if isinstance(exc, json.JSONDecodeError):
+        return "DeepSeek connected but returned invalid JSON. Try the request again."
+
+    status_code = getattr(exc, "status_code", None)
+    body = getattr(exc, "body", None)
+    error_code = ""
+    if isinstance(body, dict):
+        error = body.get("error", body)
+        if isinstance(error, dict):
+            error_code = str(error.get("code") or "").lower()
+
+    if status_code == 401:
+        return "DeepSeek rejected this API key. Copy a valid key from the DeepSeek platform."
+    if status_code == 402 or error_code in {"insufficient_balance", "billing_not_active"}:
+        return "DeepSeek has insufficient balance for this request. Check provider billing."
+    if status_code == 404:
+        return "DeepSeek cannot find this model. Check the model name in BYOK settings."
+    if status_code == 429:
+        return "DeepSeek is rate-limiting this key. Wait briefly and try again."
+    if status_code is not None and status_code >= 500:
+        return "DeepSeek is temporarily unavailable. Try again shortly."
+    if exc.__class__.__name__ in {"APIConnectionError", "APITimeoutError"}:
+        return "ActMail could not reach DeepSeek. Check the endpoint and network, then retry."
+    if isinstance(exc, ImportError) and "socksio" in str(exc).lower():
+        return "ActMail needs SOCKS proxy support. Reinstall the project dependencies, then retry."
+    if status_code == 400:
+        return "DeepSeek rejected the request. Check the model and endpoint in BYOK settings."
+    return "DeepSeek request failed. Check the key, model, balance, endpoint, and network."
 
 
 def _usage(response: Any) -> ModelUsage:
@@ -61,13 +114,14 @@ class ByokAIProvider:
             raise ByokRequired("Connect DeepSeek in Settings to use live AI")
         try:
             response = _client(config).chat.completions.create(
-                model=config.get("model") or "deepseek-v4-flash",
+                model=config.get("model") or DEFAULT_DEEPSEEK_MODEL,
                 messages=[
                     {"role": "system", "content": system},
                     {"role": "user", "content": user},
                 ],
                 response_format={"type": "json_object"},
                 max_tokens=max_tokens,
+                **_json_mode_options(config),
             )
             content = response.choices[0].message.content or ""
             payload = json.loads(content)
@@ -77,22 +131,20 @@ class ByokAIProvider:
         except ByokRequired:
             raise
         except Exception as exc:  # provider SDK types vary across endpoints
-            raise LiveAIUnavailable(
-                "DeepSeek request failed; verify the key, model, balance, and network"
-            ) from exc
+            raise LiveAIUnavailable(_provider_error_message(exc)) from exc
 
     def test_connection(self, config: dict[str, Any]) -> dict[str, Any]:
         payload, usage = self.complete_json(
             config,
             system="Return JSON only.",
             user='Return exactly {"status":"ok"} as JSON.',
-            max_tokens=40,
+            max_tokens=128,
         )
         if payload.get("status") != "ok":
             raise LiveAIUnavailable("DeepSeek responded but failed the JSON contract check")
         return {
             "status": "connected",
-            "model": config.get("model") or "deepseek-v4-flash",
+            "model": config.get("model") or DEFAULT_DEEPSEEK_MODEL,
             "usage": usage.model_dump(),
         }
 
@@ -104,7 +156,7 @@ class DeepSeekModel:
 
     def __init__(self, config: dict[str, Any]) -> None:
         self._config = config
-        self._model = config.get("model") or "deepseek-v4-flash"
+        self._model = config.get("model") or DEFAULT_DEEPSEEK_MODEL
 
     def _call(
         self,
@@ -139,6 +191,7 @@ class DeepSeekModel:
                 messages=prepared,
                 response_format={"type": "json_object"},
                 max_tokens=3200,
+                **_json_mode_options(self._config),
             )
             raw = json.loads(response.choices[0].message.content or "{}")
             return ModelCallResult(
@@ -147,9 +200,7 @@ class DeepSeekModel:
                 model=self._model,
             )
         except Exception as exc:
-            raise LiveAIUnavailable(
-                "DeepSeek workflow request failed; verify BYOK settings"
-            ) from exc
+            raise LiveAIUnavailable(_provider_error_message(exc)) from exc
 
     def analyze_email(
         self,
@@ -202,4 +253,3 @@ class ConfiguredModelProvider:
 
     def build_plan(self, *args, **kwargs) -> ModelCallResult:
         return self._provider().build_plan(*args, **kwargs)
-

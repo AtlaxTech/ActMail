@@ -133,6 +133,15 @@ class MailboxRepository:
                 api_key TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS mailbox_accounts (
+                account_id TEXT PRIMARY KEY,
+                provider TEXT NOT NULL,
+                display_name TEXT NOT NULL,
+                email TEXT NOT NULL UNIQUE,
+                is_default INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL
+            );
             """
         )
         task_columns = {
@@ -152,7 +161,71 @@ class MailboxRepository:
                 )
         self._conn.commit()
 
-    def ensure_messages(self, message_ids: list[str]) -> None:
+    def ensure_account(
+        self,
+        *,
+        account_id: str,
+        provider: str,
+        display_name: str,
+        email: str,
+    ) -> None:
+        with self._conn:
+            self._conn.execute(
+                """
+                INSERT INTO mailbox_accounts (
+                    account_id, provider, display_name, email, is_default, created_at
+                ) VALUES (?, ?, ?, ?, 1, ?)
+                ON CONFLICT(account_id) DO UPDATE SET
+                    provider = excluded.provider,
+                    display_name = excluded.display_name,
+                    email = excluded.email,
+                    is_default = 1
+                """,
+                (account_id, provider, display_name, email, _now()),
+            )
+
+    def list_accounts(self) -> list[dict[str, Any]]:
+        rows = self._conn.execute(
+            "SELECT * FROM mailbox_accounts ORDER BY is_default DESC, rowid"
+        ).fetchall()
+        return [
+            {
+                "account_id": row["account_id"],
+                "provider": row["provider"],
+                "display_name": row["display_name"],
+                "email": row["email"],
+                "is_default": bool(row["is_default"]),
+            }
+            for row in rows
+        ]
+
+    def create_account(self, item: dict[str, Any]) -> dict[str, Any]:
+        try:
+            with self._conn:
+                self._conn.execute(
+                    """
+                    INSERT INTO mailbox_accounts (
+                        account_id, provider, display_name, email, is_default, created_at
+                    ) VALUES (?, ?, ?, ?, 0, ?)
+                    """,
+                    (
+                        item["account_id"], item["provider"], item["display_name"],
+                        item["email"], _now(),
+                    ),
+                )
+        except sqlite3.IntegrityError as exc:
+            raise ValueError("that mock email account is already connected") from exc
+        return next(
+            account
+            for account in self.list_accounts()
+            if account["account_id"] == item["account_id"]
+        )
+
+    def ensure_messages(self, message_ids: list[str]) -> list[str]:
+        existing = set(self.message_states())
+        added = [message_id for message_id in message_ids if message_id not in existing]
+        if not added:
+            return []
         timestamp = _now()
         with self._conn:
             self._conn.executemany(
@@ -161,8 +234,9 @@ class MailboxRepository:
                 VALUES (?, ?)
                 ON CONFLICT(message_id) DO NOTHING
                 """,
-                [(message_id, timestamp) for message_id in message_ids],
+                [(message_id, timestamp) for message_id in added],
             )
+        return added
 
     def message_states(self) -> dict[str, dict[str, Any]]:
         rows = self._conn.execute(

@@ -38,6 +38,7 @@ class FixtureEmailRepository:
         return [
             EmailSummary(
                 id=email.id,
+                account_id=email.account_id,
                 sender=email.sender,
                 subject=email.subject,
                 received_at=email.received_at,

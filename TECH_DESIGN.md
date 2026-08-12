@@ -19,6 +19,7 @@ Mocked provider edges are deliberate: fixture mail accounts and local mail/calen
 - LangGraph for durable governed workflows
 - LanceDB plus deterministic embedding for local retrieval
 - OpenAI Python SDK as the DeepSeek-compatible HTTP adapter
+- HTTPX SOCKS transport support for developer environments that route provider traffic through a proxy
 - Vanilla JavaScript and CSS; no frontend build step
 
 ## 3. Dependency direction
@@ -79,6 +80,7 @@ Fixture messages under `data/fixtures/` are immutable source records. User and A
 | `assistant_plans` | Proposed allowlisted actions, exact hash, terminal result |
 | `mailbox_ai_cache` | Content hash, model, summary, points, labels, action items |
 | `provider_settings` | Local provider/base URL/model/secret setting |
+| `mailbox_accounts` | Mock provider identity and selectable account metadata |
 
 Existing run, approval, memory, execution, and checkpoint tables remain separate. A demo reset clears mailbox activity, AI caches, runs, effects, and checkpoints but preserves provider settings.
 
@@ -101,9 +103,9 @@ Demo storage is not a production secrets manager. Production must use platform k
 
 ### 6.2 Provider adapter
 
-`ByokAIProvider.complete_json()` creates an OpenAI-compatible client at call time and requests JSON mode. The default endpoint is `https://api.deepseek.com`; the default demo model is `deepseek-v4-flash`.
+`ByokAIProvider.complete_json()` creates an OpenAI-compatible client at call time and requests JSON mode. The default endpoint is `https://api.deepseek.com`; the default demo model is `deepseek-v4-flash`. DeepSeek V4 enables thinking by default, but ActMail explicitly disables thinking for schema-shaped mailbox calls. This avoids spending the short connection-test token budget on hidden reasoning before the final JSON object.
 
-Allowed custom base URLs must use HTTPS, except explicit localhost endpoints for development. Missing keys raise `BYOK_REQUIRED` (409). Provider/JSON/network failures become sanitized `LIVE_AI_UNAVAILABLE` (503, retryable). Raw provider errors, payloads, and keys do not cross the API boundary.
+Allowed custom base URLs must use HTTPS, except explicit localhost endpoints for development. Missing keys raise `BYOK_REQUIRED` (409). Authentication, balance, model, rate-limit, provider, JSON, proxy, and network failures become specific sanitized `LIVE_AI_UNAVAILABLE` messages (503, retryable). Raw provider errors, payloads, and keys do not cross the API boundary.
 
 ### 6.3 Existing workflow provider
 
@@ -113,7 +115,7 @@ Raw workflow output still goes through `ModelGateway`: strict Pydantic validatio
 
 ## 7. AI mailbox refresh
 
-`MailboxService.refresh_ai()` makes one batch JSON-mode request for the 12 fixture emails.
+`MailboxService.refresh_ai()` makes one batch JSON-mode request for the 24 fixture emails. The source set is distributed across four default mock accounts. Account selection is a real mailbox projection; adding an account validates and persists a local account record but deliberately performs no provider OAuth or network sync.
 
 Input:
 
@@ -321,7 +323,7 @@ Offline tests cover:
 - retrieval/evidence guard behavior;
 - permission pause/resume/reject;
 - retry, idempotency, and post-effect crash reconciliation;
-- 12-message Work Brief and Mission compilation;
+- 24-message, four-account Work Brief and Mission compilation;
 - mailbox projection and local state mutation;
 - default/custom label rules;
 - BYOK secret redaction and provider switching;

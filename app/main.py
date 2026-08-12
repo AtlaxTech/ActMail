@@ -76,6 +76,11 @@ def create_app(data_dir=None, *, failure_injector=None) -> FastAPI:
             "default-src 'self'; script-src 'self'; style-src 'self'; "
             "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
         )
+        # ActMail is a local demo with no frontend build manifest. Prevent a
+        # long-lived browser tab from silently combining a new HTML shell with
+        # stale JavaScript or CSS after source edits.
+        if request.url.path == "/" or request.url.path.startswith("/static/"):
+            response.headers["Cache-Control"] = "no-store"
         return response
 
     @application.exception_handler(RequestValidationError)

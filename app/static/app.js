@@ -4,6 +4,7 @@ const state = {
   mailbox: null,
   selectedMessageId: null,
   activeTab: "important",
+  activeAccountId: "all",
   activeView: "inbox",
   briefView: "overview",
   briefPeriod: "week",
@@ -139,18 +140,57 @@ function renderAll() {
 }
 
 function renderSidebar() {
-  const { folders, tasks, work_brief: brief } = state.mailbox;
-  qs("#inbox-count").textContent = folders.unread;
+  const { tasks, work_brief: brief } = state.mailbox;
+  const account = state.mailbox.account;
+  const selectedAccountMessages = state.activeAccountId === "all"
+    ? state.mailbox.messages
+    : state.mailbox.messages.filter((message) => message.account_id === state.activeAccountId);
+  qs("#inbox-count").textContent = selectedAccountMessages.filter(isInboxVisible).length;
   qs("#task-count").textContent = tasks.filter((task) => task.status !== "done").length;
   qs("#attention-count").textContent = brief.metrics.attention_count ?? 0;
+  const initials = account.name.split(/\s+/).map((word) => word[0]).join("").slice(0, 2).toUpperCase();
+  qs("#profile-avatar").textContent = initials;
+  qs("#profile-name").textContent = account.name;
   qsa(".nav-item[data-view]").forEach((item) => {
     item.classList.toggle("is-active", item.dataset.view === state.activeView);
   });
 
+  const accountList = qs("#account-list");
+  accountList.replaceChildren();
+  const unified = el("button", "account-item");
+  unified.type = "button";
+  unified.dataset.accountId = "all";
+  unified.classList.toggle("is-selected", state.activeAccountId === "all");
+  const unifiedCopy = el("span", "account-copy");
+  unifiedCopy.append(el("strong", "", "All Inboxes"), el("small", "", account.email));
+  const unifiedCount = state.mailbox.messages.filter(isInboxVisible).length;
+  unified.append(el("span", "account-avatar", "AT"), unifiedCopy, el("b", "", String(unifiedCount)));
+  unified.addEventListener("click", () => selectAccount("all"));
+  accountList.append(unified);
+  for (const mailboxAccount of state.mailbox.accounts) {
+    const button = el("button", "account-item");
+    button.type = "button";
+    button.dataset.accountId = mailboxAccount.account_id;
+    button.classList.toggle("is-selected", state.activeAccountId === mailboxAccount.account_id);
+    const avatar = el("span", "account-avatar provider-avatar");
+    avatar.dataset.provider = mailboxAccount.provider.toLowerCase().replaceAll(" ", "-");
+    avatar.append(icon("envelope-simple"));
+    const copy = el("span", "account-copy");
+    copy.append(el("strong", "", mailboxAccount.provider), el("small", "", mailboxAccount.email));
+    const visibleCount = state.mailbox.messages.filter(
+      (message) => message.account_id === mailboxAccount.account_id && isInboxVisible(message),
+    ).length;
+    button.append(avatar, copy, el("b", "", String(visibleCount)));
+    button.addEventListener("click", () => selectAccount(mailboxAccount.account_id));
+    accountList.append(button);
+  }
+
   const labels = qs("#sidebar-labels");
   labels.replaceChildren();
   for (const label of state.mailbox.smart_labels) {
-    const count = state.mailbox.messages.filter((message) => hasLabel(message, label.label_id)).length;
+    const count = selectedAccountMessages.filter(
+      (message) => isInboxVisible(message) && hasLabel(message, label.label_id),
+    ).length;
     const button = el("button", "label-nav");
     button.type = "button";
     button.dataset.labelId = label.label_id;
@@ -167,12 +207,28 @@ function renderSidebar() {
   }
 }
 
+function isInboxVisible(message) {
+  if (message.state.archived) return false;
+  if (!message.state.snoozed_until) return true;
+  return new Date(message.state.snoozed_until).getTime() <= Date.now();
+}
+
+function selectAccount(accountId) {
+  state.activeAccountId = accountId;
+  state.activeView = "inbox";
+  state.activeTab = "all";
+  state.selectedMessageId = null;
+  qsa("#mail-tabs button").forEach((item) => item.classList.toggle("is-active", item.dataset.tab === "all"));
+  renderAll();
+  const account = accountId === "all" ? null : state.mailbox.accounts.find((item) => item.account_id === accountId);
+  showToast(account ? `${account.provider} inbox selected.` : "All connected inboxes selected.");
+}
+
 function filteredMessages() {
   if (!state.mailbox) return [];
-  const now = Date.now();
   return state.mailbox.messages.filter((message) => {
-    if (message.state.archived) return false;
-    if (message.state.snoozed_until && new Date(message.state.snoozed_until).getTime() > now) return false;
+    if (state.activeAccountId !== "all" && message.account_id !== state.activeAccountId) return false;
+    if (!isInboxVisible(message)) return false;
     if (state.activeTab === "all") return true;
     return hasLabel(message, state.activeTab);
   });
@@ -267,7 +323,7 @@ function renderMessage(message) {
   const sender = el("div", "sender-card");
   const avatar = el("span", "reader-avatar", message.sender_name.split(" ").map((word) => word[0]).join("").slice(0, 2));
   const senderCopy = el("div", "sender-copy");
-  senderCopy.append(el("strong", "", message.sender_name), el("span", "", `${message.sender} · to Fiona Lowe`));
+  senderCopy.append(el("strong", "", message.sender_name), el("span", "", `${message.sender} · to ${state.mailbox.account.name}`));
   sender.append(avatar, senderCopy, el("time", "", formatShortDate(message.received_at)));
   header.append(titleRow, sender);
   article.append(header);
@@ -446,7 +502,7 @@ function renderBriefOverview() {
   const metrics = state.mailbox.work_brief.metrics;
   const metricGrid = el("div", "brief-metrics");
   for (const [value, label, note] of [
-    [metrics.email_count || 12, "Indexed mail", "Source documents with stable IDs"],
+    [metrics.email_count || state.mailbox.messages.length, "Indexed mail", "Source documents with stable IDs"],
     [metrics.no_touch_count || 0, "Quietly resolved", "No manual touch required"],
     [metrics.attention_count || 0, "Needs judgment", "Exact decisions, not more inbox"],
     [metrics.safe_steps_completed || 0, "Verified steps", "Completed with receipts"],
@@ -488,7 +544,7 @@ function renderBriefOverview() {
     "The Acme agreement remains blocked on one missing liability cap.",
     `${metrics.no_touch_count || 0} informational messages were compressed without creating work.`,
   ].forEach((item) => digestList.append(el("li", "", item)));
-  digest.append(digestList, el("p", "digest-provenance", "Built from 12 mail sources · 2 memories · indexed project knowledge"));
+  digest.append(digestList, el("p", "digest-provenance", `Built from ${state.mailbox.messages.length} mail sources · 2 memories · indexed project knowledge`));
   split.append(missions, digest);
   section.append(split);
 
@@ -516,8 +572,8 @@ function renderBriefOverview() {
   maintenance.append(el("h2", "", "Wiki maintenance loop"), el("p", "", "A durable cycle keeps the mailbox useful after the first summary."));
   const maintenanceList = el("ol", "maintenance-list");
   [
-    ["Ingest", "Normalize new mail and preserve source identity", "12/12"],
-    ["Link", "Connect people, projects, decisions, and tasks", "10/12"],
+    ["Ingest", "Normalize new mail and preserve source identity", `${state.mailbox.messages.length}/${state.mailbox.messages.length}`],
+    ["Link", "Connect people, projects, decisions, and tasks", `${Math.max(0, state.mailbox.messages.length - 2)}/${state.mailbox.messages.length}`],
     ["Distill", "Promote only stable, reusable knowledge", "2 memories"],
     ["Review", "Surface stale or unsupported claims for judgment", "2 queued"],
   ].forEach(([name, detail, result], index) => {
@@ -713,7 +769,13 @@ function renderTasks() {
     column.addEventListener("dragleave", () => column.classList.remove("is-drag-target"));
     column.addEventListener("drop", async (event) => {
       event.preventDefault(); column.classList.remove("is-drag-target");
-      if (state.draggedTaskId) await setTaskStatus(state.draggedTaskId, status);
+      const taskId = event.dataTransfer?.getData("text/plain") || state.draggedTaskId;
+      const moved = taskId && state.mailbox.tasks.find((task) => task.task_id === taskId)?.status !== status;
+      clearTaskDragState();
+      if (moved) {
+        state.ignoreTaskClick = taskId;
+        await setTaskStatus(taskId, status);
+      }
     });
     column.addEventListener("pointerenter", () => {
       if (state.draggedTaskId && !state.nativeTaskDrag && state.draggedTaskStatus !== status) column.classList.add("is-drag-target");
@@ -744,16 +806,49 @@ function renderTasks() {
 
 function renderTaskCard(task) {
   const message = getMessage(task.message_id);
-  const card = el("article", "task-card"); card.draggable = true; card.dataset.priority = task.priority;
+  const card = el("article", "task-card"); card.draggable = false; card.dataset.priority = task.priority;
   card.addEventListener("pointerdown", (event) => {
     if (event.button !== 0) return;
+    const start = { x: event.clientX, y: event.clientY };
+    let moved = false;
     state.draggedTaskId = task.task_id;
     state.draggedTaskStatus = task.status;
+    state.nativeTaskDrag = false;
     card.classList.add("is-dragging");
+
+    const updateTarget = (pointerEvent) => {
+      if (Math.hypot(pointerEvent.clientX - start.x, pointerEvent.clientY - start.y) < 6) return;
+      moved = true;
+      qsa(".task-column.is-drag-target").forEach((column) => column.classList.remove("is-drag-target"));
+      const target = document.elementFromPoint(pointerEvent.clientX, pointerEvent.clientY)?.closest(".task-column");
+      if (target && target.dataset.status !== task.status) target.classList.add("is-drag-target");
+    };
+
+    const finishDrag = async (pointerEvent) => {
+      window.removeEventListener("pointermove", updateTarget);
+      window.removeEventListener("pointerup", finishDrag);
+      window.removeEventListener("pointercancel", cancelDrag);
+      if (!state.draggedTaskId) return;
+      const target = document.elementFromPoint(pointerEvent.clientX, pointerEvent.clientY)?.closest(".task-column");
+      const nextStatus = target?.dataset.status;
+      if (moved) state.ignoreTaskClick = task.task_id;
+      clearTaskDragState();
+      if (moved && nextStatus && nextStatus !== task.status) {
+        await setTaskStatus(task.task_id, nextStatus);
+      }
+    };
+
+    const cancelDrag = () => {
+      window.removeEventListener("pointermove", updateTarget);
+      window.removeEventListener("pointerup", finishDrag);
+      window.removeEventListener("pointercancel", cancelDrag);
+      clearTaskDragState();
+    };
+
+    window.addEventListener("pointermove", updateTarget);
+    window.addEventListener("pointerup", finishDrag);
+    window.addEventListener("pointercancel", cancelDrag);
   });
-  card.addEventListener("pointercancel", clearTaskDragState);
-  card.addEventListener("dragstart", () => { state.draggedTaskId = task.task_id; state.draggedTaskStatus = task.status; state.nativeTaskDrag = true; card.classList.add("is-dragging"); });
-  card.addEventListener("dragend", clearTaskDragState);
   card.addEventListener("click", (event) => {
     if (state.ignoreTaskClick === task.task_id) { event.preventDefault(); state.ignoreTaskClick = null; return; }
     state.selectedTaskId = task.task_id; renderReader();
@@ -913,11 +1008,21 @@ function renderCalendarInspector(item) {
 }
 
 async function setTaskStatus(taskId, status) {
+  const task = state.mailbox.tasks.find((item) => item.task_id === taskId);
+  if (!task || task.status === status) return;
+  const previousStatus = task.status;
+  task.status = status;
+  renderReader();
   try {
-    await api(`/api/mailbox/tasks/${taskId}`, { method: "PATCH", body: JSON.stringify({ status }) });
-    await loadMailbox();
-    showToast("Task updated. Your manual status now overrides the agent.");
+    const { task: updated } = await api(`/api/mailbox/tasks/${taskId}`, { method: "PATCH", body: JSON.stringify({ status }) });
+    const current = state.mailbox.tasks.find((item) => item.task_id === taskId);
+    if (current) Object.assign(current, updated);
+    renderReader();
+    showToast(`Moved to ${labelize(status)}. Your manual status now overrides the agent.`, "success");
   } catch (error) {
+    const current = state.mailbox.tasks.find((item) => item.task_id === taskId);
+    if (current) current.status = previousStatus;
+    renderReader();
     showToast(error.message, "error");
   }
 }
@@ -943,7 +1048,7 @@ function openCompose(mode = "compose", message = null) {
   qs("#compose-bcc").value = "";
   qs("#compose-subject").value = message ? `${mode === "forward" ? "Fwd" : "Re"}: ${message.subject.replace(/^(Re|Fwd):\s*/i, "")}` : "";
   qs("#compose-intent").value = "";
-  const signature = "Best,\nFiona";
+  const signature = `Best,\n${state.mailbox.account.name}`;
   qs("#compose-body").value = mode === "forward" && message
     ? `${signature}\n\n---------- Forwarded message ----------\nFrom: ${message.sender}\nSubject: ${message.subject}\n\n${message.body}`
     : `\n\n${signature}`;
@@ -960,7 +1065,37 @@ function openAnchoredDialog(dialogId, origin) {
     if (item !== dialog) item.close();
   });
   dialog.dataset.origin = origin;
+  const anchor = qs(`#${origin}`);
   if (!dialog.open) dialog.show();
+  if (anchor) {
+    const bounds = anchor.getBoundingClientRect();
+    const dialogWidth = Math.min(560, window.innerWidth - 24);
+    const measuredHeight = Math.min(
+      dialog.getBoundingClientRect().height || 680,
+      window.innerHeight - 24,
+    );
+    const opensFromToolbar = origin === "list-filter";
+    dialog.dataset.anchorPlacement = "top";
+    let left;
+    let top;
+    if (opensFromToolbar) {
+      left = Math.min(bounds.right + 10, window.innerWidth - dialogWidth - 12);
+      top = Math.min(bounds.bottom + 10, window.innerHeight - measuredHeight - 12);
+    } else {
+      left = Math.min(window.innerWidth - dialogWidth - 12, bounds.right + 12);
+      top = bounds.top + (bounds.height / 2) - (measuredHeight / 2);
+    }
+    left = Math.max(12, left);
+    top = Math.max(12, Math.min(window.innerHeight - measuredHeight - 12, top));
+    dialog.style.setProperty("--anchor-left", `${left}px`);
+    dialog.style.setProperty("--anchor-top", `${top}px`);
+    dialog.style.setProperty("--anchor-origin-x", opensFromToolbar ? "0px" : "0px");
+    dialog.style.setProperty(
+      "--anchor-origin-y",
+      `${Math.max(0, Math.min(measuredHeight, bounds.top + (bounds.height / 2) - top))}px`,
+    );
+    anchor.focus({ preventScroll: true });
+  }
 }
 
 function composePayload(operation = "generate", selectedText = "") {
@@ -978,7 +1113,7 @@ function composePayload(operation = "generate", selectedText = "") {
     bcc: parseAddresses(qs("#compose-bcc").value),
     subject: qs("#compose-subject").value.trim(),
     attachments: state.compose.attachments.map((item) => item.name),
-    signature: "Best,\nFiona",
+    signature: `Best,\n${state.mailbox.account.name}`,
   };
 }
 
@@ -1126,7 +1261,7 @@ async function decideDraft(decision) {
 
 function renderProvider() {
   const provider = state.mailbox.provider;
-  qs("#provider-status").textContent = provider.configured ? `${provider.model} · ${provider.key_hint}` : "DeepSeek not connected";
+  qs("#provider-status").textContent = provider.configured ? "AI connected" : "Connect AI provider";
   qs("#provider-name").value = provider.provider || "deepseek";
   qs("#provider-url").value = provider.base_url || "https://api.deepseek.com";
   qs("#provider-model").value = provider.model || "deepseek-v4-flash";
@@ -1176,7 +1311,7 @@ async function refreshMailboxAI() {
     showToast("Mailbox synced. Connect DeepSeek in Settings to refresh AI intelligence.");
     return;
   }
-  setBusy(true, "DeepSeek is summarizing and organizing 12 messages");
+  setBusy(true, `DeepSeek is summarizing and organizing ${state.mailbox.messages.length} messages`);
   try {
     const { result } = await api("/api/mailbox/ai/refresh", { method: "POST" });
     await loadMailbox();
@@ -1366,7 +1501,10 @@ async function searchMailbox(query) {
 function openTagPopover() {
   const message = getMessage();
   if (!message) return;
+  qs("#more-popover").hidden = true;
+  qs("#more-message").classList.remove("is-active");
   const popover = qs("#tag-popover");
+  const trigger = qs("#tag-message");
   popover.replaceChildren(el("strong", "", "Apply Smart Label"));
   for (const label of state.mailbox.smart_labels) {
     const row = el("label", "tag-option");
@@ -1380,11 +1518,16 @@ function openTagPopover() {
       try {
         await api(`/api/mailbox/messages/${message.id}/labels`, { method: "POST", body: JSON.stringify({ label_id: label.label_id, applied: input.checked }) });
         await loadMailbox();
+        showToast(`${label.name} ${input.checked ? "applied" : "removed"}.`, "success");
       } catch (error) { showToast(error.message, "error"); }
     });
     popover.append(row);
   }
+  const bounds = trigger.getBoundingClientRect();
+  popover.style.top = `${bounds.bottom + 8}px`;
+  popover.style.right = `${Math.max(12, window.innerWidth - bounds.right)}px`;
   popover.hidden = !popover.hidden;
+  trigger.classList.toggle("is-active", !popover.hidden);
 }
 
 function toggleMessageAI(force) {
@@ -1440,26 +1583,107 @@ async function runMessageAI(questionOverride = "") {
   }
 }
 
+async function archiveSelectedMessage() {
+  const message = getMessage();
+  if (!message) return;
+  try {
+    await api(`/api/mailbox/messages/${message.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ archived: true }),
+    });
+    state.selectedMessageId = null;
+    await loadMailbox();
+    showToast("Message moved to Archive.", "success");
+  } catch (error) {
+    showToast(error.message, "error");
+  }
+}
+
+async function markSelectedUnread() {
+  const message = getMessage();
+  if (!message) return;
+  try {
+    await api(`/api/mailbox/messages/${message.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ unread: true }),
+    });
+    message.state.unread = true;
+    renderMessageList();
+    showToast("Message marked as unread.", "success");
+  } catch (error) {
+    showToast(error.message, "error");
+  }
+}
+
+function toggleMoreActions() {
+  const popover = qs("#more-popover");
+  const button = qs("#more-message");
+  qs("#tag-popover").hidden = true;
+  qs("#tag-message").classList.remove("is-active");
+  if (!popover.hidden) {
+    popover.hidden = true;
+    button.classList.remove("is-active");
+    return;
+  }
+  const bounds = button.getBoundingClientRect();
+  popover.style.top = `${bounds.bottom + 8}px`;
+  popover.style.right = `${Math.max(12, window.innerWidth - bounds.right)}px`;
+  popover.hidden = false;
+  button.classList.add("is-active");
+}
+
+async function handleMoreAction(action) {
+  const message = getMessage();
+  qs("#more-popover").hidden = true;
+  qs("#more-message").classList.remove("is-active");
+  if (!message) return;
+  if (action === "mark-unread") {
+    await markSelectedUnread();
+    return;
+  }
+  if (action === "copy-sender") {
+    try {
+      await navigator.clipboard.writeText(message.sender);
+      showToast("Sender address copied.", "success");
+    } catch (_error) {
+      showToast(`Sender: ${message.sender}`);
+    }
+    return;
+  }
+  const trace = qs(".agent-trace");
+  if (trace) {
+    trace.open = true;
+    trace.scrollIntoView({ behavior: "smooth", block: "start" });
+    showToast("Evidence and workflow trace opened.");
+  } else {
+    showToast("This message has no workflow trace yet.");
+  }
+}
+
 function bindEvents() {
   qs(".rail-toggle").addEventListener("click", () => qs(".mail-app").classList.toggle("is-rail-collapsed"));
   qs("#compose-button").addEventListener("click", () => openCompose());
   qs("#reply-toolbar").addEventListener("click", () => openCompose("reply", getMessage()));
+  qs("#reply-all-toolbar").addEventListener("click", () => openCompose("reply_all", getMessage()));
   qs("#forward-toolbar").addEventListener("click", () => openCompose("forward", getMessage()));
   qs("#star-message").addEventListener("click", () => updateSelectedMessage({ starred: !getMessage().state.starred }, "Star state updated."));
-  qs("#archive-message").addEventListener("click", () => updateSelectedMessage({ archived: true }, "Message archived."));
+  qs("#archive-message").addEventListener("click", archiveSelectedMessage);
+  qs("#mark-unread-message").addEventListener("click", markSelectedUnread);
   qs("#snooze-message").addEventListener("click", async () => {
     const message = getMessage();
     if (!message) return;
     const until = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
     try {
       await api(`/api/mailbox/messages/${message.id}/snooze`, { method: "POST", body: JSON.stringify({ until }) });
+      state.selectedMessageId = null;
       await loadMailbox();
       showToast("Message snoozed until tomorrow.");
     } catch (error) { showToast(error.message, "error"); }
   });
   qs("#tag-message").addEventListener("click", openTagPopover);
-  qs("#more-message").addEventListener("click", openTagPopover);
-  qs("#list-filter").addEventListener("click", () => qs("#filters-dialog").showModal());
+  qs("#more-message").addEventListener("click", toggleMoreActions);
+  qsa("[data-more-action]").forEach((button) => button.addEventListener("click", () => handleMoreAction(button.dataset.moreAction)));
+  qs("#list-filter").addEventListener("click", () => openAnchoredDialog("filters-dialog", "list-filter"));
   qs("#back-button").addEventListener("click", () => {
     state.selectedMessageId = null;
     renderAll();
@@ -1505,11 +1729,35 @@ function bindEvents() {
   });
 
   qs("#settings-button").addEventListener("click", () => openAnchoredDialog("settings-dialog", "settings-button"));
+  qs("#add-account").addEventListener("click", () => openAnchoredDialog("account-dialog", "add-account"));
+  qs("#account-provider").addEventListener("change", (event) => {
+    qs("#account-display-name").value = `Atlax Tech · ${event.target.value}`;
+  });
+  qs("#account-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    try {
+      const { account } = await api("/api/mailbox/accounts", {
+        method: "POST",
+        body: JSON.stringify({
+          provider: qs("#account-provider").value,
+          display_name: qs("#account-display-name").value.trim(),
+          email: qs("#account-email").value.trim(),
+        }),
+      });
+      state.activeAccountId = account.account_id;
+      qs("#account-dialog").close();
+      await loadMailbox();
+      showToast(`${account.provider} mock account connected.`, "success");
+    } catch (error) {
+      qs("#account-feedback").textContent = error.message;
+      showToast(error.message, "error");
+    }
+  });
   qs("#settings-form").addEventListener("submit", (event) => { event.preventDefault(); saveProvider(); });
   qs("#test-provider").addEventListener("click", testProvider);
   qs("#refresh-ai").addEventListener("click", refreshMailboxAI);
 
-  qs("#manage-labels").addEventListener("click", () => qs("#labels-dialog").showModal());
+  qs("#manage-labels").addEventListener("click", () => openAnchoredDialog("labels-dialog", "manage-labels"));
   qs("#label-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     try {
@@ -1521,7 +1769,7 @@ function bindEvents() {
     } catch (error) { showToast(error.message, "error"); }
   });
 
-  qs("#filters-button").addEventListener("click", () => qs("#filters-dialog").showModal());
+  qs("#filters-button").addEventListener("click", () => openAnchoredDialog("filters-dialog", "filters-button"));
   qs("#filter-action").addEventListener("change", () => { qs("#filter-label-field").hidden = qs("#filter-action").value !== "apply_label"; });
   qs("#filter-form").addEventListener("submit", async (event) => {
     event.preventDefault();

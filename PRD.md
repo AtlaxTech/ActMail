@@ -23,7 +23,7 @@ LangGraph remains the durable execution layer for governed multi-step work. The 
 
 The demo succeeds when a viewer can complete these end-to-end journeys without a dead button or fabricated state transition:
 
-1. Open a realistic three-column inbox and understand a selected message from its AI summary before reading the full body.
+1. Open a realistic two-column inbox, select a message to reveal the contextual reader, and understand it from the AI summary before reading the full body.
 2. Configure a DeepSeek API key, test the connection, and visibly switch from the offline baseline to live BYOK intelligence.
 3. Ask DeepSeek to refresh summaries, Smart Labels, and action items for the fixture inbox; reload and see persisted results.
 4. Reply to a message using intent, mail context, confirmed preferences, and retrieved evidence; edit the generated draft; transform all or part of it; review the exact payload; then send or schedule it once.
@@ -103,7 +103,8 @@ Live AI features use DeepSeek through BYOK. Accounts, mail delivery, calendar pr
 
 ### FR-1 Complete mailbox shell
 
-- Load 12 fictional emails and a fictional user/account.
+- Load 24 fictional emails across four mock Atlax Tech accounts (Gmail, Outlook, iCloud, and QQ Mail).
+- Let every account filter the real inbox projection and support a complete local add-account flow for Gmail, Outlook, iCloud, Yahoo, and QQ Mail.
 - Support read/unread, star, archive, snooze, manual labels, selection, tabs, and search.
 - Persist mutable mailbox state in SQLite across reloads.
 - Keep fixture source messages immutable.

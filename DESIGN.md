@@ -1,300 +1,216 @@
-# ChatGPT — Style Reference
-> graphite ink on warm paper
-
-**Theme:** light
-
-ChatGPT uses a graphite-on-paper language: near-white canvas (#f9f9f9 sidebar) with the main conversation surface staying white, near-black ink for all primary text and icons, and zero chromatic accents. The entire UI is achromatic — meaning is carried by weight (600 headings, 400 body, 500 for emphasis) and spatial rhythm rather than color. Surfaces stay flat; elevation comes from a single hairline border at 1px rgba(0,0,0,0.05) rather than shadow. Controls are small, square-ish (10px radius), and chrome-light so the written response dominates. The system reads as restrained utility software — every pixel earns its place.
-
-## Tokens — Colors
-
-| Name | Value | Token | Role |
-|------|-------|-------|------|
-| Sidebar Mist | `#f9f9f9` | `--color-sidebar-mist` | Sidebar and secondary surface backgrounds — page chrome recedes behind the conversation |
-| Pure White | `#ffffff` | `--color-pure-white` | Main canvas and elevated surface — primary reading area, elevated panels, inverted text backgrounds |
-| Graphite Ink | `#0d0d0d` | `--color-graphite-ink` | Primary headings, body text, and icon fills on light surfaces. Do not promote it to the primary CTA color |
-| Mid Ash | `#5d5d5d` | `--color-mid-ash` | Secondary text and icons — supporting labels, metadata |
-| Hollow | `#8f8f8f` | `--color-hollow` | Tertiary text, disabled states, muted helper copy |
-| Hairline | `#0000001a` | `--color-hairline` | 1px borders and dividers — rgba black at ~10% opacity, the sole structural separator |
-| Hover Veil | `#0000000d` | `--color-hover-veil` | Supporting palette color for small decorative accents when the core palette needs contrast. Do not promote it to the primary CTA color |
-| Ink Press | `#000000` | `--color-ink-press` | Pressed/inverted surface fill, tooltips, scrim — true black for max contrast moments |
-| Deep Charcoal | `#00000080` | `--color-deep-charcoal` | Modal scrim overlay — 50% black behind dialogs and drawers |
-| Edge Gray | `#e6e6e6` | `--color-edge-gray` | Stronger divider or inactive surface — used sparingly as a higher-contrast border alternative |
-
-## Tokens — Typography
-
-### -apple-system-body — System UI font — the entire interface renders in -apple-system / BlinkMacSystemFont / Segoe UI, inheriting the OS typeface rather than shipping a custom face. This is a deliberate utility choice: zero font load, native rendering, automatic dark-mode adaptation on macOS/iOS. Body copy sits at 16px/1.5, fine print at 14px/1.43. The 24px/600 step is the sole display tier, reserved for welcome headings — never stretched for marketing drama. · `--font-apple-system-body`
-- **Substitute:** system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif
-- **Weights:** 400
-- **Sizes:** 14px, 16px, 24px
-- **Line height:** 1.43
-- **Letter spacing:** normal
-- **Role:** System UI font — the entire interface renders in -apple-system / BlinkMacSystemFont / Segoe UI, inheriting the OS typeface rather than shipping a custom face. This is a deliberate utility choice: zero font load, native rendering, automatic dark-mode adaptation on macOS/iOS. Body copy sits at 16px/1.5, fine print at 14px/1.43. The 24px/600 step is the sole display tier, reserved for welcome headings — never stretched for marketing drama.
-
-### Type Scale
-
-| Role | Size | Line Height | Letter Spacing | Token |
-|------|------|-------------|----------------|-------|
-| caption | 14px | 1.43 | — | `--text-caption` |
-| body | 16px | 1.5 | — | `--text-body` |
-| heading | 24px | 1.33 | — | `--text-heading` |
-
-## Tokens — Spacing & Shapes
-
-**Density:** compact
-
-### Spacing Scale
-
-| Name | Value | Token |
-|------|-------|-------|
-| 6 | 6px | `--spacing-6` |
-| 8 | 8px | `--spacing-8` |
-| 10 | 10px | `--spacing-10` |
-| 12 | 12px | `--spacing-12` |
-| 16 | 16px | `--spacing-16` |
-| 20 | 20px | `--spacing-20` |
-
-### Border Radius
-
-| Element | Value |
-|---------|-------|
-| nav | 10px |
-| cards | 10px |
-| links | 16px |
-| badges | 0px |
-| buttons | 10px |
-
-### Layout
-
-- **Page max-width:** 1200px
-- **Section gap:** 24px
-- **Card padding:** 16px
-- **Element gap:** 6px
-
-## Components
-
-### Sidebar Item (Ghost Button)
-**Role:** Navigation row in the left rail
-
-Transparent background, Graphite Ink (#0d0d0d) text and icon, 10px border-radius, 6px vertical padding, 10px horizontal padding. On hover: fills with Hover Veil (#0000000d). No active state color — active is implied by position or a subtle background tint.
-
-### Compact Icon Button
-**Role:** Toolbar action (new chat, search, images)
-
-Transparent fill, 10px radius, 6px vertical / 8px horizontal padding, Graphite Ink icon at 16px. Behaves as the sidebar item but tighter. Hover wash via #0000000d.
-
-### Pill Primary Button (Log In)
-**Role:** Account entry action at the bottom of the sidebar
-
-Pure White (#ffffff) fill, Graphite Ink (#0d0d0d) text, 1px Hairline (#0000001a) border, fully rounded radius (16777272px → effectively pill), 0px vertical / 16px horizontal padding. Weight 500 at 14px. The only border-bearing control on the page.
-
-### Sidebar Footer Block
-**Role:** Tail stack of links and CTA at sidebar bottom
-
-Hollow vertical stack with no background, 10px row-gap, Hairline (#0000001a) top divider at 1px separating it from the chat list.
-
-### Helper Text Block
-**Role:** Body-sm description under a link in the sidebar footer
-
-Hollow (#8f8f8f) 12-14px regular text, line-height 1.43, no background, acts as secondary helper copy next to a primary action.
-
-### Conversation Card
-**Role:** Recent chat row in the sidebar list
-
-Transparent default with 10px radius and 6px vertical padding. On hover: #0000000d wash. Title in Graphite Ink at 14px/500 weight; preview in Hollow at 13px.
-
-### Hairline Divider
-**Role:** Section separator
-
-1px solid Hairline (#0000001a). The only structural divider in the system — no double rules, no shadows.
-
-### Surface Card (Elevated Panel)
-**Role:** Floating panel or popover
-
-Pure White (#ffffff) background, 10px radius, 1px Hairline border. Elevation is expressed by border, not shadow. Matches the elevation token #ffffff.
-
-### Tooltip
-**Role:** Hover label on icon buttons
-
-Ink Press (#000000) fill, white text, small radius. Uses the --bg-tooltip token. Compact, no arrow ornamentation visible.
-
-### Scrim Overlay
-**Role:** Modal backdrop
-
-Deep Charcoal (#00000080) at 50% opacity. Single-layer, no blur.
-
-### Badge / Chip
-**Role:** Tag or status indicator
-
-Sidebar Mist (#f9f9f9) background, Graphite Ink text, 0px radius (square corners — a deliberate break from the 10px button radius), no padding wrapper. Used for low-prominence labels.
-
-## Do's and Don'ts
-
-### Do
-- Use Graphite Ink (#0d0d0d) for all primary text and icons — never pure #000 for body text; reserve #000 for pressed states, tooltips, and scrims.
-- Set element gap to 6px and section gap to 24px; rhythm comes from consistent 6/10/16/24 increments, not arbitrary spacing.
-- Keep the entire interface achromatic — no brand blue, no green status, no red error. State changes are communicated by weight, fill veil, and position, not hue.
-- Use 10px border-radius for all buttons, sidebar items, and cards. Only the Log In CTA breaks the system with a full pill radius.
-- Render all text in the system font stack (-apple-system, system-ui, BlinkMacSystemFont). Do not load custom webfonts.
-- Express elevation with a 1px Hairline border (#0000001a), never with box-shadow. The system is flat by conviction.
-- Use #0000000d (5% black veil) for every hover state — the interface breathes, it does not flash.
-
-### Don't
-- Do not introduce any chromatic accent color — the UI is intentionally grayscale and adding a brand hue breaks the signal that color = data, never decoration.
-- Do not use shadows for elevation. Hairline borders only; shadows make a flat utility interface feel ornamental.
-- Do not set button text or icons to pure #000000; use #0d0d0d for softer 18.5:1 contrast. Pure black belongs only on inverted surfaces.
-- Do not mix pill radii and 10px radii within the same control group — pick one radius per control type and stay consistent.
-- Do not use text larger than 24px anywhere in the UI; the display tier is intentionally modest to keep the interface conversational, not promotional.
-- Do not add background fills to navigation rows in their default state — chrome should recede until hovered.
-- Do not load custom webfonts; the system font is a load-time and a11y advantage, not a compromise.
-
-## Surfaces
-
-| Level | Name | Value | Purpose |
-|-------|------|-------|---------|
-| 0 | Sidebar Canvas | `#f9f9f9` | Left rail background, sets off the main conversation area |
-| 1 | Conversation Canvas | `#ffffff` | Main reading and writing surface where the chat thread lives |
-| 2 | Elevated Panel | `#ffffff` | Popovers, menus, and floating UI — same white but bordered with hairline to lift above the canvas |
-
-## Elevation
-
-Elevation is expressed exclusively through 1px hairline borders (#0000001a) on white surfaces, never through drop shadows. The interface is flat by conviction: shadows would make a utility product feel ornamental and would compete with the conversation text that is the actual product. The only exception is the tooltip, which uses a true black fill (#000) to invert against the light surface.
-
-## Imagery
-
-No photography, no illustrations, no product screenshots. The interface is pure UI — iconography is monochrome line icons (16px, 1.5px stroke implied by nav/fill count), icons-only visual language. No decorative imagery occupies space; the conversation text and user-generated content are the only visual content. Avatar circles for user/assistant messages are minimal solid fills. Density is text-dominant — the interface exists to frame text.
-
-## Layout
-
-Two-column shell: a fixed-width sidebar (260-280px) on the left with a 52px header strip (model selector + account) and a scrollable chat history, and a flexible main column that hosts the conversation thread with a generous max-width of ~720-768px centered horizontally for reading comfort. The hero is implicit — the first screen shows the welcome state (24px/600 headline, helper copy, login CTA stacked in the lower-left of the sidebar). Vertical rhythm uses 24px section gaps and 6px element gaps. No alternating dark/light bands — the entire page is a single light surface with one sidebar accent. Navigation is a minimal vertical list with no top-bar global nav; the brand is absent from the viewport chrome.
-
-## Agent Prompt Guide
-
-## Quick Color Reference
-- text: #0d0d0d (Graphite Ink — primary text and icons)
-- background: #ffffff (Pure White — main canvas)
-- sidebar background: #f9f9f9 (Sidebar Mist — left rail)
-- border: #0000001a (Hairline — 1px rgba black at ~10%)
-- secondary text: #5d5d5d (Mid Ash)
-- muted text: #8f8f8f (Hollow)
-- primary action: no distinct CTA color
-
-## Example Component Prompts
-1. Sidebar navigation item: 10px border-radius, transparent background, Graphite Ink (#0d0d0d) 14px regular text and 16px icon, 6px vertical padding and 10px horizontal padding. On hover, fill with #0000000d at the same radius. No border in default state.
-2. Welcome heading: 24px weight 600 Graphite Ink (#0d0d0d), line-height 1.33, letter-spacing normal, system font stack. Followed by 16px/400 body copy in Graphite Ink at line-height 1.5.
-3. Pill Log In button at sidebar bottom: Pure White (#ffffff) fill, 1px Hairline (#0000001a) border, fully rounded radius (9999px), Graphite Ink text at 14px weight 500, 0px vertical / 16px horizontal padding. No fill change on hover — only border darkens to #00000026.
-4. Hairline divider: 1px solid #0000001a, full container width, no margin — sits flush between sidebar sections.
-5. Helper copy block: Hollow (#8f8f8f) 14px regular text at line-height 1.43, no background, used as secondary description beneath a primary action link in the sidebar footer.
-
-## Similar Brands
-
-- **Linear** — Same achromatic-by-default philosophy with a single subtle background tint for the sidebar; relies on hairline borders and weight rather than color to communicate hierarchy
-- **Notion** — Near-identical system font usage, 10-12px radius on controls, grayscale-only interface where the document content provides all visual interest
-- **Vercel** — Minimal utility UI with hairline 1px borders instead of shadows, system fonts, and zero chromatic accents in the chrome
-- **Things 3 (Cultured Code)** — Quiet grayscale sidebar + white main surface, restrained typographic scale, and structural separation through dividers rather than elevation
-
-## Quick Start
-
-### CSS Custom Properties
-
-```css
-:root {
-  /* Colors */
-  --color-sidebar-mist: #f9f9f9;
-  --color-pure-white: #ffffff;
-  --color-graphite-ink: #0d0d0d;
-  --color-mid-ash: #5d5d5d;
-  --color-hollow: #8f8f8f;
-  --color-hairline: #0000001a;
-  --color-hover-veil: #0000000d;
-  --color-ink-press: #000000;
-  --color-deep-charcoal: #00000080;
-  --color-edge-gray: #e6e6e6;
-
-  /* Typography — Font Families */
-  --font-apple-system-body: '-apple-system-body', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-
-  /* Typography — Scale */
-  --text-caption: 14px;
-  --leading-caption: 1.43;
-  --text-body: 16px;
-  --leading-body: 1.5;
-  --text-heading: 24px;
-  --leading-heading: 1.33;
-
-  /* Typography — Weights */
-  --font-weight-regular: 400;
-  --font-weight-medium: 500;
-  --font-weight-semibold: 600;
-
-  /* Spacing */
-  --spacing-6: 6px;
-  --spacing-8: 8px;
-  --spacing-10: 10px;
-  --spacing-12: 12px;
-  --spacing-16: 16px;
-  --spacing-20: 20px;
-
-  /* Layout */
-  --page-max-width: 1200px;
-  --section-gap: 24px;
-  --card-padding: 16px;
-  --element-gap: 6px;
-
-  /* Border Radius */
-  --radius-lg: 10px;
-  --radius-2xl: 16px;
-
-  /* Named Radii */
-  --radius-nav: 10px;
-  --radius-cards: 10px;
-  --radius-links: 16px;
-  --radius-badges: 0px;
-  --radius-buttons: 10px;
-
-  /* Surfaces */
-  --surface-sidebar-canvas: #f9f9f9;
-  --surface-conversation-canvas: #ffffff;
-  --surface-elevated-panel: #ffffff;
-}
+# ActMail UI/UX Design System
+
+## 1. Direction
+
+ActMail is a high-density desktop mail application inspired by Reddit's directness: readable system-like typography, light neutral surfaces, thin dividers, compact rows, obvious interaction states, and a single confident orange accent. The supplied inbox screenshots define the layout target: persistent account/label rail, an initially full-width message list, and a reader/composer workspace revealed only after message selection.
+
+This document replaces the previous dark landing-page direction. ActMail is an application used for hours, so hierarchy comes from spacing, type weight, and surface tone rather than spectacle.
+
+## 2. Product personality
+
+- Fast, grounded, calm, and slightly opinionated.
+- AI appears as a useful layer inside normal mail work, not a glowing chatbot takeover.
+- Dense enough for triage, generous enough for long-form reading.
+- Familiar mail controls first; evidence and agent state are one disclosure away.
+- Modern through precision rather than gradients or decorative imagery.
+
+## 3. Tokens
+
+### 3.1 Color
+
+| Token | Value | Use |
+|---|---|---|
+| `--canvas` | `#f6f7f8` | Application background |
+| `--surface` | `#ffffff` | Reader, dialogs, input surfaces |
+| `--surface-subtle` | `#f2f3f5` | Selected rows, secondary controls |
+| `--surface-warm` | `#fbfaf9` | Left navigation rail |
+| `--ink` | `#1a1a1b` | Primary text |
+| `--ink-secondary` | `#57606a` | Secondary text |
+| `--ink-muted` | `#878a8c` | Metadata and placeholders |
+| `--line` | `#e5e7eb` | Hairline dividers |
+| `--line-strong` | `#d4d7dc` | Focused control boundaries |
+| `--accent` | `#ff4500` | Primary CTA and active AI affordance |
+| `--accent-soft` | `#fff1eb` | Selected accent surface |
+| `--info-soft` | `#eef7ff` | AI summaries and evidence panels |
+| `--success-soft` | `#eef8f0` | Verified receipt surface |
+| `--danger` | `#b42318` | Destructive or error text only |
+
+Orange is the only brand accent. Label colors may distinguish user-created taxonomy, but must remain small chips/dots and never repaint large surfaces.
+
+### 3.2 Typography
+
+- Primary: DM Sans, local webfont; fallback `-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`.
+- Technical metadata: Geist, local webfont, with the same system fallback.
+- Body text: 15–16px, line-height 1.55–1.7.
+- Mail list: sender 14px/600, subject 14px/500, preview 13px/400.
+- UI labels: 12–13px/500–600.
+- Reader subject: 24px/650 maximum.
+- Work Brief feature heading: 28–32px only in non-mail editorial views.
+- Do not use all caps for normal controls. Eyebrows may use 11px uppercase with tracking.
+
+### 3.3 Spacing and shape
+
+- Core rhythm: 6, 10, 16, and 24px.
+- Dense controls may use 4 or 8px; major view separation may use 32px.
+- Standard radius: 10px.
+- Large panel/dialog radius: 16px.
+- Pills are reserved for chips, segmented states, and small status controls.
+- Borders are 1px hairlines.
+- Content cards avoid decorative shadows. Floating reader controls and origin-aware glass surfaces may use one restrained ambient depth layer to separate them from the workspace.
+
+### 3.4 Motion
+
+- Duration: 120–180ms for hover, selection, and panel transitions.
+- Easing: `cubic-bezier(.2,.8,.2,1)`.
+- List selection moves color/position by at most 2px.
+- Loading uses subtle opacity, never pulsing the entire interface.
+- Respect `prefers-reduced-motion` by disabling transitions and smooth scrolling.
+
+## 4. Desktop layout
+
+```text
+Initial inbox                          After selecting mail
+┌──────────────────┬────────────────┐  ┌────────────┬─────────────┬────────────────────┐
+│ account / labels │ full mail list │  │ navigation │ compact list│ contextual reader  │
+│ compose          │ search / tabs  │  │            │             │ summary / task/body│
+│ assistant/BYOK   │ message rows   │  │            │             │ evidence / actions │
+└──────────────────┴────────────────┘  └────────────┴─────────────┴────────────────────┘
 ```
 
-### Tailwind v4
+- Left rail: 248px, fixed, warm neutral background.
+- Message column: consumes all non-rail space before selection, then compacts to 350–410px and remains independently scrollable.
+- Reader: consumes remaining width, white, independently scrollable.
+- Selecting Inbox or using the reader back control returns to the two-column state and the animation reverses toward its origin.
+- Full window fills `100dvh`; the page itself does not create a fourth scroll container.
+- At 1100px, the rail compacts. At 780px, the reader replaces the message list. At 520px, dialogs become edge-to-edge sheets.
 
-```css
-@theme {
-  /* Colors */
-  --color-sidebar-mist: #f9f9f9;
-  --color-pure-white: #ffffff;
-  --color-graphite-ink: #0d0d0d;
-  --color-mid-ash: #5d5d5d;
-  --color-hollow: #8f8f8f;
-  --color-hairline: #0000001a;
-  --color-hover-veil: #0000000d;
-  --color-ink-press: #000000;
-  --color-deep-charcoal: #00000080;
-  --color-edge-gray: #e6e6e6;
+## 5. Core components
 
-  /* Typography */
-  --font-apple-system-body: '-apple-system-body', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+### 5.1 Compose button
 
-  /* Typography — Scale */
-  --text-caption: 14px;
-  --leading-caption: 1.43;
-  --text-body: 16px;
-  --leading-body: 1.5;
-  --text-heading: 24px;
-  --leading-heading: 1.33;
+The strongest rail control: orange-tinted or orange-filled depending on context, pencil icon, `Compose` label, 10px radius. It opens a functional sheet; it never navigates away.
 
-  /* Spacing */
-  --spacing-6: 6px;
-  --spacing-8: 8px;
-  --spacing-10: 10px;
-  --spacing-12: 12px;
-  --spacing-16: 16px;
-  --spacing-20: 20px;
+### 5.2 Navigation item
 
-  /* Border Radius */
-  --radius-lg: 10px;
-  --radius-2xl: 16px;
-}
-```
+40px minimum height with one library icon, text label, and optional count. Selected state uses a neutral tinted background and stronger text. Hover does not introduce a new accent color.
+
+### 5.3 Search
+
+Rounded 10px input with a real search icon, placeholder `Search mail and knowledge`, keyboard hint, and visible focus ring. Results combine mail snippets and retrieved knowledge; result types must be explicit.
+
+### 5.4 Knowledge banner
+
+A compact horizontal panel between search and tabs. It communicates that mail, memory, and LanceDB evidence are indexed. It is informational, not a hero advertisement.
+
+### 5.5 Message row
+
+- 76–94px depending on preview length.
+- Avatar or initials, sender, time, subject, one-line preview, and small label/task markers.
+- Unread uses weight and a dot, not a saturated background.
+- Selected uses `--surface-subtle` with a 10px inset radius.
+- Row actions appear on hover/focus without shifting content.
+
+### 5.6 AI summary
+
+Placed above the body so no scroll is needed to understand the message. Use `--info-soft`, 16px radius, `Summary` label, and either one paragraph or up to five bullets. The source/model appears as small metadata, never as a claim of certainty.
+
+### 5.7 Thread-linked task
+
+Task card shows checkbox/status control, title, due time, source, and whether a user override exists. Agent-suggested transitions are visually distinct in copy (`Suggested`, `Updated from reply`) rather than bright new colors.
+
+### 5.8 Calendar card
+
+White bordered panel containing title, time, location, organizer, status, and action buttons. In the demo, provider actions are deterministic local receipts; copy must not imply a real Google Calendar connection.
+
+### 5.9 Evidence and run trace
+
+Collapsed by default after the main content. Expanded state groups:
+
+- Retrieved mail/knowledge/memory sources
+- Model proposal
+- Schema/evidence/permission guards
+- LangGraph node progression and checkpoint
+- Approval hash and adapter receipt
+
+Technical identifiers use Geist and are selectable.
+
+### 5.10 Dialogs and sheets
+
+- Composer opens as a right-biased large sheet so message context remains legible.
+- Settings opens from the lower-left profile control as an anchored, non-modal surface.
+- Global Ask ActMail opens from its lower-left rail control as a non-modal assistant surface, preserving mailbox visibility.
+- Message AI opens beside the message-level sparkle control and is scoped to the selected thread; it is not a duplicate of global Ask.
+- Labels, account connection, and filters use non-modal contextual sheets beside the invoking control. Exact-send review may use a blocking dialog because it is the terminal authorization boundary.
+- Every dialog has a title, concise purpose, close action, visible form labels, and explicit primary/secondary actions.
+- Origin-aware surfaces animate from the control that opened them and return there when closed.
+- Escape and backdrop close are allowed only before a terminal send decision.
+
+### 5.11 Floating controls
+
+- Reader actions are grouped into small glass shells above the content rather than embedded in a flat toolbar.
+- Each shell has an outer translucent ring, inner hairline, soft ambient depth, and rounded icon targets.
+- Response, organization, timing, and overflow actions each live in their own capsule. Every visible action produces a persisted state change, opens its contextual control, or reports an explicit result.
+- Synchronization is a dedicated refresh action and never opens Settings.
+- Automations uses a lightning/shortcut metaphor; filter glyphs are reserved for filter controls.
+- Automations opens beside the control that launched it, with a left-bottom transform origin from the sidebar and a top-edge origin from the message-list filter control.
+- The profile row identifies the Atlax Tech workspace and shows only a plain `AI connected` or `Connect AI provider` state. Model names and masked credentials stay inside BYOK settings.
+
+### 5.12 Full-height workspaces
+
+- Tasks is a five-state board with drag-and-drop status changes, quick capture, dates, flags, priority, notes, source-mail navigation, and a full-height detail inspector.
+- Calendar offers month, week, and day views combining mail events with reminder deadlines, plus a contextual inspector.
+- AI Brief is a mailbox knowledge workspace with Overview, Knowledge, Health, and Reports views. It exposes source layers, linked topics, maintenance gaps, periodic synthesis, provenance, and retrieval readiness.
+
+## 6. Composer specification
+
+Order is intentional:
+
+1. Mode and human-review promise
+2. To, Cc, Bcc, and Subject
+3. AI intent input
+4. Style and output language
+5. Generate action
+6. Transform toolbar: Longer, Shorter, Rewrite, Grammar
+7. Editable body and traditional formatting affordances
+8. Attachment metadata, with `Excluded from AI context` disclosure
+9. Review send
+
+The AI panel is a light tinted module inside the normal composer. Generated content lands in the same editable body field; it is never trapped inside a chat transcript.
+
+Selected-text transformation should preserve the selection when possible. If the provider fails, the current draft must remain unchanged and the error must appear near the AI state.
+
+## 7. Smart Labels and Filters
+
+- Default labels are shown first and carry an `Always available` description.
+- Custom label capacity is stated as `x / 3`.
+- Color selection is optional and visually subordinate to name and prompt.
+- Filter rows display natural-language rule, deterministic action, enabled state, and match count.
+- Creation forms avoid exposing JSON or tool names.
+
+## 8. Empty, loading, error, and offline states
+
+- Initial reader: `Your mailbox is becoming knowledge.` with one short explanation.
+- Offline AI: fixture summaries remain usable; DeepSeek-dependent controls explain `Connect DeepSeek` and open settings.
+- Loading: disable only the relevant action, keep the rest of the mailbox navigable where safe, and display a concrete operation such as `DeepSeek is summarizing 24 messages`.
+- Provider error: retain user input/draft and offer retry after checking key, model, balance, and network.
+- Empty category: state what the filter means and offer `Show all mail`.
+- Zero tasks/calendar: explain that items appear when mail contains an owned action or event.
+
+## 9. Accessibility and interaction
+
+- Every icon button has an accessible name and tooltip when its meaning is not universal.
+- Keyboard focus uses a 2px accent outline with offset.
+- Only modal authorization dialogs trap focus. Origin-aware mailbox panels are non-modal and leave the invoking workspace available.
+- Inputs have visible labels; placeholder text is never the only instruction.
+- Click targets are at least 36×36px on desktop and 44×44px on narrow screens.
+- Color is never the only carrier of unread, status, risk, or task state.
+- Long subjects, addresses, and body text wrap without horizontal scrolling.
+
+## 10. Visual QA acceptance
+
+- Compare the rendered app and supplied screenshots at the same desktop viewport.
+- Confirm the three-column proportions, independent scrolling, baseline alignment, type weights, dividers, radius, and dialog placement.
+- Exercise Compose, Reply, transforms, exact review, labels, filters, search, Task Agent, Calendar, assistant approval, and BYOK settings.
+- Check 1440px desktop and 390×844 narrow layout.
+- Check console errors and `prefers-reduced-motion`.
+- Record open visual blockers honestly in `design-qa.md`; code inspection alone is not a visual pass.

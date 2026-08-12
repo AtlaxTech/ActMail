@@ -7,7 +7,7 @@ EXPLICITLY superseded by the tool registry (TECH_DESIGN §7.2).
 """
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from .actions import ProposedAction
 from .enums import RiskLevel, SourceType
@@ -39,3 +39,14 @@ class AgentPlan(BaseModel):
     actions: list[PlannedAction] = Field(default_factory=list)
     requires_user_clarification: bool = False
     clarification_question: str | None = None
+
+    @model_validator(mode="after")
+    def validate_action_order(self) -> "AgentPlan":
+        """Require one unambiguous, gap-free execution order."""
+        ordinals = [action.ordinal for action in self.actions]
+        expected = list(range(len(self.actions)))
+        if ordinals != expected:
+            raise ValueError(
+                f"action ordinals must be consecutive and ordered: expected {expected}"
+            )
+        return self

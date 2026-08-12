@@ -16,8 +16,9 @@ import os
 
 from app.domain.analysis import EmailAnalysis
 from app.domain.email import Email
+from app.domain.plan import AgentPlan
 from app.model.base import ModelCallResult, ModelProvider, ModelUsage, RepairContext
-from app.model.prompts import build_analyze_messages
+from app.model.prompts import build_analyze_messages, build_plan_messages
 
 
 class LiveModel:
@@ -71,6 +72,46 @@ class LiveModel:
                 "json_schema": {
                     "name": "EmailAnalysis",
                     "schema": EmailAnalysis.model_json_schema(),
+                    "strict": True,
+                },
+            },
+        )
+        raw = json.loads(resp.choices[0].message.content)
+        usage = ModelUsage(
+            input_tokens=resp.usage.prompt_tokens if resp.usage else 0,
+            output_tokens=resp.usage.completion_tokens if resp.usage else 0,
+        )
+        return ModelCallResult(raw_output=raw, usage=usage, model=self._model)
+
+    def build_plan(
+        self,
+        email: Email,
+        analysis,
+        context: list,
+        prompt_version: str,
+        *,
+        repair_context: RepairContext | None = None,
+    ) -> ModelCallResult:
+        messages = build_plan_messages(email, analysis, context)
+        if repair_context is not None:
+            messages.append(
+                {
+                    "role": "user",
+                    "content": (
+                        "Your previous plan failed schema validation. Fix these "
+                        f"errors and return valid JSON only: "
+                        f"{repair_context.validation_errors}"
+                    ),
+                }
+            )
+        resp = self._client.chat.completions.create(
+            model=self._model,
+            messages=messages,
+            response_format={
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "AgentPlan",
+                    "schema": AgentPlan.model_json_schema(),
                     "strict": True,
                 },
             },
